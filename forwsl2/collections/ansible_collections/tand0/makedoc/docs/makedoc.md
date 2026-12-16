@@ -127,7 +127,7 @@ Ando (@tando)
           - You can connect via SSH using a language called TTL(Terawaros Tekitou Language),]
             which is similar to teraterm macro, and ping other servers as stepping stones.
 
-          ### MACRO for Terawaros Tekitou Lanugage
+          ### MACRO for Terawaros Tekitou Language
 
           - Usage
               - [The macro language Terawaros Tekitou Language (TTL)](./docs/syntax.md)

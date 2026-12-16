@@ -11,7 +11,7 @@ fileclose fhandle
 checksum8file y 'base.key'
 assert result = 0 "file check" ;; ファイルが読めた
 sprintf '0x%08X' y
-strcompare '0x00000009' inputstr
+strcompare '0x00000059' inputstr
 assert result = 0 inputstr y
 
 ; ファイルが読めない場合
@@ -21,13 +21,13 @@ assert result = -1 "file foget" x
 checksum16 x str
 sprintf '0x%08X' x
 assert 1 inputstr x
-strcompare '0x00000059' inputstr
+strcompare '0x00000E59' inputstr
 assert result = 0 inputstr y
 
 checksum16file y 'base.key'
 assert result = 0 "file check" ;; ファイルが読めた
 sprintf '0x%08X' y
-strcompare '0x00000059' inputstr
+strcompare '0x00000E59' inputstr
 assert result = 0 inputstr y
 
 ; ファイルが読めない場合

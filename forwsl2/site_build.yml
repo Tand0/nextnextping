@@ -3,7 +3,7 @@
   collections:
     - tand0.ttl
   vars:
-    pythoninterpreter: /mnt/d/gitwork/ansibletest/ansible/venv/bin/python3.12
+    pythoninterpreter: "{{ playbook_dir }}/../.venv/bin/python3.12"
     ttl_home: /home/t-ando/work/collections/ansible_collections/tand0/ttl/
     doc_home: /home/t-ando/work/collections/ansible_collections/tand0/makedoc/
   tasks:
@@ -75,28 +75,3 @@
       loop:
         - chdir: "{{ttl_home}}"
         - chdir: "{{doc_home}}"
-
-    - name: Ceate tar gz file
-      command: ansible-galaxy collection build . --force
-      args:
-        chdir: "{{ item.chdir }}"
-      loop:
-        - chdir: "{{ttl_home}}"
-        - chdir: "{{doc_home}}"
-
-    - name: file copy (local environment)
-      copy:
-        src: "{{item.base}}tand0-{{item.package}}-{{version.version}}.1.tar.gz"
-        dest: ../dist
-      loop:
-        - base: "{{ttl_home}}"
-          package: "ttl"
-        - base: "{{doc_home}}"
-          package: "makedoc"
-
-    - name: create zip file for windows
-      community.general.archive:
-        path: "../nextnextping/dist/nextnextping"
-        dest: "../dist/tand0-ttl-{{version.version}}.1.zip"
-        format: zip
-

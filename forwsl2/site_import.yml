@@ -3972,7 +3972,7 @@
       connect command
       if result <> 2 then
       int2str strvar result
-      message = "connection failer "
+      message = "connection failed "
       strconcat message strvar
       messagebox command message
       call call_ending
@@ -4233,7 +4233,7 @@
       sendln command
       wait command
       if result == 0 then
-      messagebox 'input command timeout failer' command
+      messagebox 'input command timeout failed' command
       call call_ending
       end
       endif
@@ -4259,7 +4259,7 @@
       sendln command
       wait command
       if result == 0 then
-      messagebox 'input command timeout failer' command
+      messagebox 'input command timeout failed' command
       call call_ending
       end
       endif
@@ -4306,7 +4306,7 @@
       continue
       elseif result_type == 6 then
       if password_flag <> 0 then
-      message = 'passdword ng!'
+      message = 'password ng!'
       messagebox message 'title'
       call call_ending
       end
@@ -4335,7 +4335,7 @@
       continue
       else
       int2str strvar result_type
-      message = "next promot not found("
+      message = "next prompt not found("
       strconcat message strvar
       strconcat message ")"
       messagebox message 'title'
@@ -4352,7 +4352,7 @@
       sendln command
       wait command
       if result == 0 then
-      messagebox 'input command timeout failer' command
+      messagebox 'input command timeout failed' command
       call call_ending
       end
       endif
@@ -4370,14 +4370,14 @@
       break
       elseif result_type == 2 then
       if password_flag <> 0 then
-      message = 'passdword ng!'
+      message = 'password ng!'
       messagebox message 'title'
       call call_ending
       end
       endif
       wait ':'
       if result == 0 then
-      messagebox 'sudo password timeout failer' command
+      messagebox 'sudo password timeout failed' command
       call call_ending
       end
       endif
@@ -4389,7 +4389,7 @@
       continue
       else
       int2str strvar result_type
-      message = "sudo promot not found("
+      message = "sudo prompt not found("
       strconcat message strvar
       strconcat message ")"
       messagebox message 'title'
@@ -4517,7 +4517,7 @@
       connect command
       if result <> 2 then
       int2str strvar result
-      message = "connection failer "
+      message = "connection failed "
       strconcat message strvar
       messagebox command message
       call call_ending
@@ -4778,7 +4778,7 @@
       sendln command
       wait command
       if result == 0 then
-      messagebox 'input command timeout failer' command
+      messagebox 'input command timeout failed' command
       call call_ending
       end
       endif
@@ -4804,7 +4804,7 @@
       sendln command
       wait command
       if result == 0 then
-      messagebox 'input command timeout failer' command
+      messagebox 'input command timeout failed' command
       call call_ending
       end
       endif
@@ -4851,7 +4851,7 @@
       continue
       elseif result_type == 6 then
       if password_flag <> 0 then
-      message = 'passdword ng!'
+      message = 'password ng!'
       messagebox message 'title'
       call call_ending
       end
@@ -4880,7 +4880,7 @@
       continue
       else
       int2str strvar result_type
-      message = "next promot not found("
+      message = "next prompt not found("
       strconcat message strvar
       strconcat message ")"
       messagebox message 'title'
@@ -4897,7 +4897,7 @@
       sendln command
       wait command
       if result == 0 then
-      messagebox 'input command timeout failer' command
+      messagebox 'input command timeout failed' command
       call call_ending
       end
       endif
@@ -4915,14 +4915,14 @@
       break
       elseif result_type == 2 then
       if password_flag <> 0 then
-      message = 'passdword ng!'
+      message = 'password ng!'
       messagebox message 'title'
       call call_ending
       end
       endif
       wait ':'
       if result == 0 then
-      messagebox 'sudo password timeout failer' command
+      messagebox 'sudo password timeout failed' command
       call call_ending
       end
       endif
@@ -4934,7 +4934,7 @@
       continue
       else
       int2str strvar result_type
-      message = "sudo promot not found("
+      message = "sudo prompt not found("
       strconcat message strvar
       strconcat message ")"
       messagebox message 'title'
@@ -6780,7 +6780,7 @@
       checksum8file y 'base.key'
       assert result = 0 "file check" ;; ファイルが読めた
       sprintf '0x%08X' y
-      strcompare '0x00000009' inputstr
+      strcompare '0x00000059' inputstr
       assert result = 0 inputstr y
       ; ファイルが読めない場合
       checksum8file x 'note_file'
@@ -6788,12 +6788,12 @@
       checksum16 x str
       sprintf '0x%08X' x
       assert 1 inputstr x
-      strcompare '0x00000059' inputstr
+      strcompare '0x00000E59' inputstr
       assert result = 0 inputstr y
       checksum16file y 'base.key'
       assert result = 0 "file check" ;; ファイルが読めた
       sprintf '0x%08X' y
-      strcompare '0x00000059' inputstr
+      strcompare '0x00000E59' inputstr
       assert result = 0 inputstr y
       ; ファイルが読めない場合
       checksum16file x 'note_file'
@@ -6874,7 +6874,7 @@
       checksum8file y 'base.key'
       assert result = 0 "file check" ;; ファイルが読めた
       sprintf '0x%08X' y
-      strcompare '0x00000009' inputstr
+      strcompare '0x00000059' inputstr
       assert result = 0 inputstr y
       ; ファイルが読めない場合
       checksum8file x 'note_file'
@@ -6882,12 +6882,12 @@
       checksum16 x str
       sprintf '0x%08X' x
       assert 1 inputstr x
-      strcompare '0x00000059' inputstr
+      strcompare '0x00000E59' inputstr
       assert result = 0 inputstr y
       checksum16file y 'base.key'
       assert result = 0 "file check" ;; ファイルが読めた
       sprintf '0x%08X' y
-      strcompare '0x00000059' inputstr
+      strcompare '0x00000E59' inputstr
       assert result = 0 inputstr y
       ; ファイルが読めない場合
       checksum16file x 'note_file'

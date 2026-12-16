@@ -18,8 +18,8 @@ except ModuleNotFoundError:
     from nextnextping.pyttl import pyttl
 
 
-def test_paramater():
-    """ test for pyttl paramater """
+def test_parameter():
+    """ test for pyttl parameter """
     # pyttl
     # 何もないときにメッセージが出る
     ok_flag = True

@@ -1,3 +1,6 @@
+#
+doc_doxygen/
+
 # SSH key!
 *.key
 

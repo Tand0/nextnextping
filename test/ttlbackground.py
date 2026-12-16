@@ -85,7 +85,7 @@ line vty 0 4
 end
 '''.replace('\n', '\r\n')
 
-ENABLE_ERROR = "% Uncrecognized Command\r\n"
+ENABLE_ERROR = "% Unrecognized Command\r\n"
 
 TRACERT = '''
 Tracing route to t-ando [::1]
@@ -212,7 +212,7 @@ class MyTelnetT1Server(MyTelnetT1):
     def init_sender(self):
         ''' server '''
         self.echo = True
-        self.print('test res IAC WLL ECHO')
+        self.print('test res IAC WILL ECHO')
         self.send_binary(MyTelnetT1._IAC + MyTelnetT1._WILL + MyTelnetT1._ECHO)
         self.send('''Trying 127.0.0.1...
 Connected to localhost.
@@ -317,7 +317,7 @@ class StubServer(paramiko.ServerInterface):
 
     @typing.override
     def check_channel_pty_request(self, channel, term, width, height, pixelwidth, pixelheight, modes):
-        ''' pty requset '''
+        ''' pty request '''
         return True
 
     @typing.override
@@ -529,7 +529,7 @@ class StubSFTPHandle (SFTPHandle):
 
 
 class SSHServerStarter():
-    ''' SSH serer starter '''
+    ''' SSH server starter '''
 
     KEY_FILE = 'test_rsa.key'  # キーファイルの位置
 
@@ -542,7 +542,6 @@ class SSHServerStarter():
             self.host_key.write_private_key_file(SSHServerStarter.KEY_FILE)
         #
         self.ttl_client = None
-        self.DoGSSAPIKeyExchange = True
         self.port = port
         self.stop_flag = False
         self.channel = None
@@ -562,9 +561,9 @@ class SSHServerStarter():
         print(f"test set_tate {state}")
         self.state = state
 
-    def cleint_close(self):
+    def client_close(self):
         ''' cleint close '''
-        print(f'test clinet close! {self.port}')
+        print(f'test client close! {self.port}')
         #
         local_transport = self.transport
         self.transport = None
@@ -604,7 +603,7 @@ class SSHServerStarter():
         print(f'test close start! {self.port}')
         #
         self.stop()
-        self.cleint_close()
+        self.client_close()
         #
         local_sock = self.server_socket
         self.server_socket = None
@@ -654,8 +653,7 @@ class SSHServerStarter():
         print(f"test invoke_accept port={self.port}")
         try:
             #
-            self.transport = paramiko.Transport(self.client, gss_kex=self.DoGSSAPIKeyExchange)
-            # self.transport.set_gss_host(socket.getfqdn(''))
+            self.transport = paramiko.Transport(self.client)
             # self.transport.load_server_moduli()
             self.transport.add_server_key(self.host_key)
             self.transport.set_subsystem_handler('sftp', paramiko.SFTPServer, StubSFTPServer)
@@ -682,8 +680,8 @@ class SSHServerStarter():
         except paramiko.SSHException as e:
             print(f"test *** Client SSHException: {str(e.__class__)} : {str(e)}")
         finally:
-            print(f"test finally self.cleint_close() port={self.port}")
-            self.cleint_close()
+            print(f"test finally self.client_close() port={self.port}")
+            self.client_close()
         return
 
     def invoke_client(self, server: StubServer):
@@ -696,7 +694,7 @@ class SSHServerStarter():
         # print(f"test is_set() OK! f={server.is_sftp_flag()}")
         command = server.get_command()
         if command is not None:
-            print(f'execut command {command}')
+            print(f'execute command {command}')
             self.channel.send_exit_status(0)
             return
         elif server.is_sftp_flag():
@@ -740,7 +738,7 @@ class TelnetServerStarter(ABC):
     def set_state(self, state: str):
         self.state = state
 
-    def cleint_close(self):
+    def client_close(self):
         if self.client is not None:
             try:
                 self.client.close()
@@ -791,7 +789,7 @@ class TelnetServerStarter(ABC):
                 except EOFError as e:
                     print(f"test EOFError {e}")
                 finally:
-                    self.cleint_close()
+                    self.client_close()
                 #
         except OSError as e:
             print(f"test OS ERROR {e}")

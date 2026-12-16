@@ -2,7 +2,7 @@
 import os
 import subprocess
 
-VERSION = 1.31
+VERSION = 1.32
 
 
 def main():
@@ -15,7 +15,7 @@ def main():
 def make_version():
     print(f"make version v={str(VERSION)}")
     text = "# -*- coding: utf-8 -*-\n"
-    text = f"\nVERSION = {str(VERSION)}\n"
+    text = text + f"\nVERSION = {str(VERSION)}\n"
     file_save("nextnextping/grammer/version.py", text)
 
 

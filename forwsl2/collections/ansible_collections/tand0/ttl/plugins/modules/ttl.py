@@ -182,7 +182,7 @@ except (ImportError, ModuleNotFoundError, NameError) as ex:
     class TtlPaserWolker():
         pass
     IMP_ERR = ex
-    VERSION = "unkown"
+    VERSION = "unknown"
 import os
 import typing
 
@@ -203,7 +203,7 @@ def main():
     )
     #
     if IMP_ERR is not None:
-        module.fail_json(msg="missing_required_lib", exception=IMP_ERR)
+        module.fail_json(msg="missing_required_lib", exception=str(IMP_ERR))
     #
     current_directory = os.getcwd()
     chdir = module.params['chdir']
@@ -242,12 +242,12 @@ def main():
         #
         if creates:
             if os.path.exists(creates):
-                result['stdout'] = f"skipped, since {creates} does exists"
+                result['stdout'] = f"skipped, since {creates} exists"
                 module.exit_json(changed=False, skipped=True, **result)
                 return
         if removes:
             if not os.path.exists(removes):
-                result['stdout'] = f"skipped, since {removes} does not exists"
+                result['stdout'] = f"skipped, since {removes} does not exist"
                 module.exit_json(changed=False, skipped=True, **result)
                 return
         #
@@ -269,10 +269,10 @@ def main():
                 parser.include_only(filename)
         if not ignore_result and not checkmode:
             ignore_result_value = parser.get_value('result', error_stop=False)
-            if result is None:
+            if ignore_result_value is None:
                 ignore_result_value = 0
             if ignore_result_value == 0:
-                module.fail_json(msg=f"ignore_result failer v={str(ignore_result_value)}", **result)
+                module.fail_json(msg=f"ignore_result failed v={str(ignore_result_value)}", **result)
     except Exception as e:
         module.fail_json(msg=f"Exception execute {str(e)}", **result)
     finally:

@@ -36,7 +36,7 @@ class MyTelnetT1ServerMock(MyTelnetT1Server):
 
     @typing.override
     def send_binary(self, message):
-        print(f"send_binary serer() /{message}/")
+        print(f"send_binary server() /{message}/")
         self.binary_message = message
 
     def check_binary(self):
@@ -137,7 +137,7 @@ def test_telnet_nego_server():
     #
     # IAC_other
     result = server.change_stream(b'x' + MyTelnetT1._IAC + b'\x03' + b'z')
-    assert b'xIAC_Unkownz' == result
+    assert b'xIAC_Unknownz' == result
     #
     # EOF
     result = server.change_stream(b'1' + MyTelnetT1._EOF + b'2')

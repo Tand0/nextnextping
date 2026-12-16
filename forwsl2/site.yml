@@ -4,6 +4,9 @@
 # build を先にしないとバージョンがおかしくなる
 - import_playbook: site_doc.yml
 
+# doc で生成したドキュメントをパッケージに含める
+- import_playbook: site_package.yml
+
 - import_playbook: site_sample.yml
 
 - import_playbook: site_test.yml

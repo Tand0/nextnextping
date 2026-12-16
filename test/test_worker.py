@@ -1,0 +1,260 @@
+#!/usr/bin/python
+# -*- coding: utf-8 -*-
+''' ttl_parser_worker の回帰テスト '''
+import os
+import platform
+import sys
+import time
+
+import pytest
+
+try:
+    from nextnextping.grammer import ttl_parser_worker as worker_module
+    from nextnextping.pyttl import PyttlTtlPaserWolker
+except ModuleNotFoundError:
+    sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+    from nextnextping.grammer import ttl_parser_worker as worker_module
+    from nextnextping.pyttl import PyttlTtlPaserWolker
+
+IS_LINUX = platform.system().lower() == 'linux'
+
+
+@pytest.fixture
+def run(tmp_path, monkeypatch):
+    ''' 一時フォルダで TTL マクロを実行する '''
+    monkeypatch.chdir(tmp_path)
+    workers = []
+
+    def _run(text):
+        worker = PyttlTtlPaserWolker()
+        workers.append(worker)
+        worker.execute('none.ttl', ['none.ttl'], data=text, ignore_result=True)
+        return worker
+    yield _run
+    for worker in workers:
+        worker.stop()
+
+
+def test_for_continue(run):
+    ''' for の中で continue してもカウンタが進む(以前は無限ループ) '''
+    worker = run('''
+count = 0
+for i 1 10
+    count = count + 1
+    if count > 50 then
+        break
+    endif
+    if i == 3 then
+        continue
+    endif
+next
+''')
+    assert worker.get_value('count') == 10
+
+
+@pytest.mark.parametrize('first, last', [(1, 3), (3, 1)])
+def test_for_continue_every_time(run, first, last):
+    worker = run(f'''
+count = 0
+for i {first} {last}
+    count = count + 1
+    if count > 50 then
+        break
+    endif
+    continue
+next
+''')
+    assert worker.get_value('count') == 3
+
+
+def test_filereadln_eof(run, tmp_path):
+    ''' 空行では終わらず、終端で result が 1 になる '''
+    (tmp_path / 'a.txt').write_bytes(b'one\r\n\r\nthree')
+    worker = run('''
+fileopen fh 'a.txt' 0
+count = 0
+while count < 10
+    filereadln fh line
+    if result == 1 then
+        break
+    endif
+    count = count + 1
+endwhile
+fileclose fh
+''')
+    assert worker.get_value('count') == 3
+
+
+def test_fileclose_closes_handle(run):
+    worker = run('''
+fileopen fh 'a.txt' 0
+filewrite fh 'abc'
+''')
+    # execute 終了後も fileclose されるまで開いている
+    handle = worker.file_handle_list['fh']['file_handle']
+    worker.do_fileclose('fh')
+    assert handle.closed
+
+
+def test_reopen_same_handle(run, tmp_path):
+    ''' 閉じずに同じハンドルを開き直せる '''
+    run('''
+fileopen fh 'a.txt' 0
+filewrite fh 'abc'
+fileopen fh 'b.txt' 0
+filewrite fh 'def'
+fileclose fh
+findfirst fh '*.txt' name
+findfirst fh '*.txt' name
+findclose fh
+''')
+    assert (tmp_path / 'a.txt').read_text() == 'abc'
+    assert (tmp_path / 'b.txt').read_text() == 'def'
+
+
+def test_findfirst_matches_whole_name(run, tmp_path):
+    for name in ['a.txt', 'a.txt.bak', 'a+b.log']:
+        (tmp_path / name).write_text('')
+    assert worker_module.MyFindfirst('*.txt').my_list == ['a.txt']
+    assert worker_module.MyFindfirst('a+b.*').my_list == ['a+b.log']
+    assert worker_module.MyFindfirst('?.txt').my_list == ['a.txt']
+
+
+def test_filestat_optional_parameters(run, tmp_path):
+    ''' 日時まで、またはサイズだけの指定でも動く '''
+    (tmp_path / 'a.txt').write_text('abc')
+    worker = run('''
+filestat 'a.txt' size1
+filestat 'a.txt' size2 mtime
+filestat 'a.txt' size3 mtime drive
+''')
+    assert [worker.get_value(f'size{i}') for i in (1, 2, 3)] == [3, 3, 3]
+
+
+def test_filetruncate_new_file(run, tmp_path):
+    worker = run("filetruncate 'new.bin' 5\n")
+    assert (tmp_path / 'new.bin').read_bytes() == bytes(5)
+    assert 5 not in worker.value_list
+
+
+def test_foldercreate_already_exists(run):
+    worker = run('''
+foldercreate 'dir'
+first = result
+foldercreate 'dir'
+second = result
+''')
+    assert (worker.get_value('first'), worker.get_value('second')) == (1, 0)
+
+
+def test_strreplace_invalid_regex(run):
+    worker = run('''
+str = 'abc'
+strreplace str 1 '(' 'x'
+''')
+    assert worker.get_value('result') == 0
+    assert worker.get_value('str') == 'abc'
+
+
+def test_dispstr_number(run, capsys):
+    run("num = 66\ndispstr 'A' num 'C'\n")
+    assert 'ABC' in capsys.readouterr().out
+
+
+def test_getttdir_is_string(run):
+    worker = run('''
+getttdir dir
+strconcat dir '/x'
+''')
+    assert worker.get_value('dir').endswith('/x')
+
+
+def test_checksum_width(run, tmp_path):
+    ''' 8/16/32 ビット幅で計算する '''
+    data = b'\x7f' * 1000  # 合計 = 0x1F018
+    (tmp_path / 'sum.bin').write_bytes(data)
+    text = data.decode()
+    worker = run('')
+    for bits, expected in [(8, 0x18), (16, 0xF018), (32, 0x1F018)]:
+        getattr(worker, f'do_checksum{bits}')('x', text)
+        assert worker.get_value('x') == expected
+        getattr(worker, f'do_checksum{bits}file')('y', 'sum.bin')
+        assert worker.get_value('y') == expected
+
+
+def test_elapsed_timestamp(run, monkeypatch):
+    worker = run('')
+    now = time.time()
+    monkeypatch.setattr(worker_module.time, 'time', lambda: now)
+    start = now - (((1 * 24 + 2) * 60 + 3) * 60 + 4)
+    assert worker.get_timestamp_elapsed(start) == '[1 02:03:04]'
+    assert worker.get_timestamp_elapsed(None) == '[0 00:00:00]'
+
+
+def test_exec_arguments(run, tmp_path):
+    ''' 引数も含めてコマンドを実行する '''
+    run("exec 'echo hello> out.txt' 'hide' 1\n")
+    assert (tmp_path / 'out.txt').read_text().strip() == 'hello'
+
+
+def test_connect_os_error(run, monkeypatch):
+    ''' タイムアウト等でも例外で止まらず result が 0 になる '''
+    def fake_connect(*args, **kwargs):
+        raise TimeoutError('timed out')
+    monkeypatch.setattr(worker_module.paramiko.SSHClient, 'connect', fake_connect)
+    worker = run("connect 'localhost:1 /ssh /user=a /passwd=b'\n")
+    assert worker.get_value('result') == 0
+    assert 'TimeoutError' in worker.get_value('error')
+
+
+def test_testlink_cmd(run):
+    ''' /cmd 接続でも testlink が使える '''
+    worker = run('''
+testlink
+before = result
+connect '/cmd'
+testlink
+during = result
+closett
+testlink
+after = result
+''')
+    assert [worker.get_value(x) for x in ('before', 'during', 'after')] == [0, 2, 0]
+
+
+def test_shell_exit_is_detected():
+    ''' プロセスが終了したら非アクティブになる '''
+    shell = worker_module.MyShell('exit')
+    try:
+        limit = time.time() + 10
+        while shell.is_active() != 0 and time.time() < limit:
+            time.sleep(0.05)
+        assert shell.is_active() == 0
+    finally:
+        shell.close()
+
+
+@pytest.mark.skipif(not IS_LINUX, reason='pexpect.spawn は Linux 専用')
+def test_pexpect_recv_and_close():
+    shell = worker_module.MyPexpect()
+    shell.result = 'abcdefgh'
+    # 分割して受信しても文字が欠けない
+    assert shell.recv(3) + shell.recv(3) + shell.recv(3) == b'abcdefgh'
+    shell.close()
+    shell.close()  # 2回閉じてもエラーにならない
+    assert shell.is_active() == 0
+    assert shell.recv(1) == b''
+
+
+def test_telnet_unknown_will_replies_once():
+    ''' 未対応の WILL には DONT を1回だけ返す '''
+    sent = []
+
+    class Telnet(worker_module.MyTelnetT1):
+        def send_binary(self, message):
+            sent.append(message)
+
+    telnet = Telnet(None)
+    sent.clear()
+    telnet.change_stream(b'\xff\xfb\x05')
+    assert sent == [b'\xff\xfe\x05']

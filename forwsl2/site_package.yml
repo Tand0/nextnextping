@@ -1,0 +1,51 @@
+# site_doc.yml で生成したドキュメントを含めるため、最後にパッケージを作成する
+- hosts: localhost
+  become: False
+  collections:
+    - tand0.ttl
+  vars:
+    ttl_home: /home/t-ando/work/collections/ansible_collections/tand0/ttl/
+    doc_home: /home/t-ando/work/collections/ansible_collections/tand0/makedoc/
+  tasks:
+
+    - name: get version
+      ttl:
+      register: version
+
+    - name: copy collections with generated documents
+      copy:
+        src: ./collections
+        dest: /home/t-ando/work/
+
+    - lineinfile:
+        path: "{{ item.path }}"
+        regexp: '^version:'
+        line: 'version: "{{ version.version }}.1"'
+      loop:
+        - path: "{{ttl_home}}galaxy.yml"
+        - path: "{{doc_home}}galaxy.yml"
+
+    - name: Create tar gz file
+      command: ansible-galaxy collection build . --force
+      args:
+        chdir: "{{ item.chdir }}"
+      loop:
+        - chdir: "{{ttl_home}}"
+        - chdir: "{{doc_home}}"
+
+    - name: file copy (local environment)
+      copy:
+        src: "{{item.base}}tand0-{{item.package}}-{{version.version}}.1.tar.gz"
+        dest: ../dist
+      loop:
+        - base: "{{ttl_home}}"
+          package: "ttl"
+        - base: "{{doc_home}}"
+          package: "makedoc"
+
+    - name: create zip file for windows
+      community.general.archive:
+        path: "../nextnextping/dist/nextnextping"
+        dest: "../dist/tand0-ttl-{{version.version}}.1.zip"
+        format: zip
+

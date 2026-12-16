@@ -207,7 +207,7 @@ def makedoc_filename_src_is_file(src: str, dest: str, check_mode: bool, css_file
     elif image_flag:
         return makedoc_filename_src_is_image(src, dest, check_mode)
     else:
-        raise TypeError(f'unkown file={src}')
+        raise TypeError(f'unknown file={src}')
     return False
 
 

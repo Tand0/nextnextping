@@ -171,7 +171,7 @@ Command index
     - [assert](#assert) // Original commands
     <!-- - [beep](https://teratermproject.github.io/manual/5/en/macro/command/beep.html) -->
     - [bringupbox](https://teratermproject.github.io/manual/5/en/macro/command/bringupbox.html)  // Limited
-    - [checksum8](https://teratermproject.github.io/manual/5/en/macro/command/checksum8.html) -->
+    - [checksum8](https://teratermproject.github.io/manual/5/en/macro/command/checksum8.html)
     - [checksum8file](https://teratermproject.github.io/manual/5/en/macro/command/checksum8.html)
     - [checksum16](https://teratermproject.github.io/manual/5/en/macro/command/checksum16.html)
     - [checksum16file](https://teratermproject.github.io/manual/5/en/macro/command/checksum16.html)
@@ -236,8 +236,8 @@ assert  1 = 0  "strval" ; Completes NOT normally
 connect <command line parameters>
 ```
 
-- SSH connection. Telnet connection, SSH1 connection, and COM port connection are not possible.
-    - SSH接続します。telnet接続やSSH1接続、COMポート接続はできません。
+- SSH2, telnet, and serial (COM port) connections are supported. SSH1 connection is not possible.
+    - SSH2接続、telnet接続、シリアル(COMポート)接続ができます。SSH1接続はできません。
 
 ### telnet connection
 
@@ -245,9 +245,9 @@ connect <command line parameters>
 - If the `nossh` option is not specified, an SSH2 connection will be used.
 
 ```text
-connect 'myserver:22 /noss /T=1'  ; telnet and telnet negotiation
-connect 'myserver:22 /noss /T=0'  ; telnet and telnet NOT negotiation
-connect 'myserver:22 /noss'  ; telnet and telnet NOT negotiation
+connect 'myserver:22 /nossh /T=1'  ; telnet and telnet negotiation
+connect 'myserver:22 /nossh /T=0'  ; telnet and telnet NOT negotiation
+connect 'myserver:22 /nossh'  ; telnet and telnet NOT negotiation
 ```
 
 ### SSH1 connection
@@ -258,7 +258,6 @@ connect 'myserver:22 /noss'  ; telnet and telnet NOT negotiation
 - `/ask4passwd` cannot be used.
     - `/ask4passwd` は使えません。
 - SSH1 cannot be used due to security issues.
-- telnet cannot be used due to security issues.
 - If you specify `/1`, it is not supported due to Paramiko security reasons.
 - If you omit `/2`, you will connect using SSH2.
 - To make an ssh connection, you need a server to connect to.
@@ -273,7 +272,7 @@ connect 'myserver /ssh /2 /user=username /passwd=password /keyfile=private-key-f
 
 ### Serial connection
 
-- Serial connect using python paramiko.
+- Serial connect using python pyserial.
     - pythonの pyserial を使って接続します。
 - Because of the pyserial specification, the parameters passed are different from those of teraterm macros.
     - pyserial の仕様により、渡されるパラメータは teraterm マクロとは異なります。
@@ -317,9 +316,9 @@ logopen <filename> <binary flag> <append flag> [<plain text flag> [<timestamp fl
 - If `append flag` != 0 then append to the file.
 - `plain text flag` is ignored.
 - If `timestamp flag` != 0 then add the time to the beginning of the log line.
-- If `binary flag` == 0 then `plain text flag`, `timestamp flag` is ignored.
+- If `binary flag` != 0 then `plain text flag`, `timestamp flag` is ignored.
 - `hide dialog flag` is ignored.
-- `include screen buffer flag>` is ignored.
+- `include screen buffer flag` is ignored.
 - `timestamp type` specifies the format following. The default is `0`.
     - `timestamp type` は 以下の形式を指定する。デフォルトは `0`である。
 
@@ -334,19 +333,19 @@ Value Meaning
 ## About the restrictions of xxxxbox
 
 - Commands in xxxxbox are ignored
-    - `ttlmacoro.py` から直接ttlを呼ぶと、xxxbox系は無視されます。
+    - `pyttl.py` から直接ttlを呼ぶと、xxxbox系は無視されます。
     - nextnextpingをGUIで起動すると、画面はでますがかなりいい加減に作っています。
         - そもそも論として pingがしたいだけなのになぜTTLを実装した……
 
 ## About executing exec
 
-- バッチファイルを実行したとき、コマンドプロンプトが `CP932` を期待しているので、ファイルが `utf-8` ですとフォルダ名が文字化けます。
+- バッチファイルを実行したとき、コマンドプロンプトが `CP932` を期待しているので、ファイルが `utf-8` ですとフォルダ名が文字化けします。
     - 何が言いたいかというと `filewrite` で書き込んだデータは  `utf-8` です。
-        - これでバッチファイルを作って、かつフォルダだったりした場合文字化けます。
+        - これでバッチファイルを作って、かつフォルダだったりした場合文字化けします。
         - なので、 `filewrite` は一律  `CP932` で書き込もうかと思ったのですが、通常テキストなどで `utf-8` を期待している場合もありそうなので対処保留としました。
         - 対処方法は検討中。＞ 本家もそうなら放置かな……
 - あと、もはやttlとはまったく関係ないですが、
-    - Windows で `*.bast` を `\\192.168.1.1\aaa` のようなUNCパス形式で実行するとすべからく変な動きをします。
+    - Windows で `*.bat` を `\\192.168.1.1\aaa` のようなUNCパス形式で実行するとすべて変な動きをします。
     - そういうときは `pushd` と `popd` を使いましょう。。。
 
 ## password

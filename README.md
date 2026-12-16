@@ -32,7 +32,7 @@ $ nextnextping
 
 - This software is a tool similar to ExPing for pinging multiple devices in Windows.
 
-<img src="./docs/screen011.png" width="40%" alt="screen short"/>
+<img src="./docs/screen011.png" width="40%" alt="screenshot"/>
 
 ## For Windows
 
@@ -48,7 +48,7 @@ $ nextnextping
 
 - [For Ansible](https://galaxy.ansible.com/ui/repo/published/tand0/ttl/)
 
-## Downlad Sourcecode
+## Download Sourcecode
 
 - [For Github](https://github.com/Tand0/nextnextping)
 
@@ -74,7 +74,7 @@ $ nextnextping
     - メニューバーから、Tool ⇒ Sheet をクリックします。
     - 設定用CSVファイルを作成します。やり方は２種類あります。
         - メニューバーから、File ⇒ Load csv で保存した csvをロードします。
-        - Createボタンを押して [設定画新規作成または編集画面面](./docs/screen.md#新規作成または編集画面) を開いて編集します。
+        - Createボタンを押して [新規作成または編集画面](./docs/screen.md#新規作成または編集画面) を開いて編集します。
         - 行をダブルクリックすると編集ができます。
     - 今後のために File ⇒ Save csv で保存した csvをセーブします。
     - メニューバーから、Go ⇒ Create ttl で ttlを自動生成します。
@@ -106,9 +106,9 @@ $ nextnextping
     - 必要なパッケージが入ってなかったら入れる ※最初のみ
     - 別のPCにインストールしたときはフォルダ名等は見直す ※最初のみ
     - `.pypirc` を持ってきて `.` に置きます ※ Python packageを改版する場合
-    - pipを使い requirement.txt を見て必要なパッケージを入れます
+    - pipを使い requirements.txt を見て必要なパッケージを入れます
 - ビルドの実行
-    - `./mybuild.py` の中にある `VERSION=` 情報を変更する。最後が0になるの数値は使わないこと
+    - `./mybuild.py` の中にある `VERSION=` 情報を変更する。最後が0になる数値は使わないこと
     - `wsl` を起動する
         - `wsl` の中で `forwsl2` に移動し `python3 make.py` を起動する
         - すべての test にパスすることを確認する
@@ -118,11 +118,11 @@ $ nextnextping
 - リリース処理
     - `wsl` の中で `forwsl2` に移動し  `ansible-playbook site_pypi.yml` を実行して PyPi にアップロードする
     - ansible-galaxy に登録する
-        - `./dest` 配下に公開に必要なファイル群ができあがっている
+        - `./dist` 配下に公開に必要なファイル群ができあがっている
         - [ansible-galaxy tand0.ttl](https://galaxy.ansible.com/ui/repo/published/tand0/ttl/)
         - [ansible-galaxy tand0.makedoc](https://galaxy.ansible.com/ui/repo/published/tand0/makedoc/)
     - githubに登録する
-        - `./dest` 配下に公開に必要なファイル群ができあがっている
+        - `./dist` 配下に公開に必要なファイル群ができあがっている
         - `git add .`
         - `git commit . -m "DOCUMENT"`
         - `git push`

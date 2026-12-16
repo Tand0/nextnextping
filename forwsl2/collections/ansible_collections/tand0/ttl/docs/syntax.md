@@ -41,7 +41,7 @@
 ## Data Types
 
 - Integer: The specification is based on Python `int`.
-- Integer: The specification is based on Python `str`.
+- String: The specification is based on Python `str`.
 - Integer Array: Internally, it is treated as a `int` like `a[XXX]`, where `XXX` is a number in the range `[0-9]+`.
 - String Array: Internally, it is treated as a `string` like `a[XXX]`, where `XXX` is a number in the range `[0-9]+`.
 
@@ -157,7 +157,7 @@ label: ':' KEYWORD ;
 ```text
 Example:
     1 + 1
-    4 - 2 * 3      ; resut = -2
+    4 - 2 * 3      ; result = -2
     15 % 10        ; result = 5
     3 * (A + 2)    ; A is user variable
     A and not B
@@ -313,7 +313,7 @@ next
 - The commands between `for` and `next` are repeated until the value of the integer variable `intvar` is equal to `last`.
 - The initial value of `intvar` is `first`.
 - If `last` is greater than `first`, `intvar` is incremented by 1 each time the `next` line is reached.
-- If `last` is less than `fast`, `intvar` is decremented by 1 each time the "next" line is reached.
+- If `last` is less than `first`, `intvar` is decremented by 1 each time the "next" line is reached.
 
 ```text
 for i 1 10
@@ -393,7 +393,7 @@ end
 ;
 :sub
 messagebox "Now I'm in sub" "test"
-; Back to the mail
+; Back to the main
 return
 ```
 

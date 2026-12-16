@@ -20,7 +20,7 @@ class PyttlTtlPaserWolker(TtlPaserWolker):
         print(strvar, end="")
 
 
-HELP = """Usage: pyttl [-c][-r][-h][--check][--result][--hrlp] FILE [OPTION]...
+HELP = """Usage: pyttl [-c][-r][-h][-v][--check][--result][--help][--version] FILE [OPTION]...
 
 Runs ttl macro
 positional arguments:
@@ -29,7 +29,8 @@ positional arguments:
 options:
  -c, --check         don't make any changes; instead, try to predict some of the changes that may occur
  -r, --result        If this flag is set, an error occurs when result==0.
- -h, --help          This test.
+ -h, --help          Show this help text.
+ -v, --version       Show the version.
 """
 
 
@@ -87,5 +88,5 @@ def main():
 
 
 if __name__ == "__main__":
-    pyttl()
+    main()
     #

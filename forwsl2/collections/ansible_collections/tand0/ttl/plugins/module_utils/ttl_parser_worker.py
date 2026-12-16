@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 import pathlib
 import json
 import random
+import fnmatch
 import threading
 import base64
 import platform
@@ -42,12 +43,10 @@ class MyFindfirst:
     ''' find first handle class '''
 
     def __init__(self, target):
-        target = target.replace('.', '\\.').replace('*', '.*')
         self.my_list = []
         for f in os.listdir(os.getcwd()):
             # print(f"MyFindfirst1 {target} {f}")
-            result = re.match(target, f)
-            if result:
+            if fnmatch.fnmatch(f, target):
                 self.my_list.append(str(f))
 
     def close(self):
@@ -175,7 +174,6 @@ class MyShell(MyAbstract):
         self.active = 0
         self.data = ''
         local_process = self.process
-        self.local_process = None
         if local_process is not None:
             try:
                 local_process.terminate()
@@ -239,22 +237,24 @@ class MyPexpect(MyAbstract):
     @typing.override
     def recv(self, length: int):
         if self.result == '' and not self.recv_ready():
-            return ''
+            return b''
         if self.result == '':
-            return ''
+            return b''
         if len(self.result) <= length:
             work = self.result
             self.result = ''
         else:
             work = self.result[:length]
-            self.result = self.result[length + 1:]
+            self.result = self.result[length:]
         work = work.replace("\r", '')
         return work.encode('utf-8')
 
     @typing.override
     def close(self):
-        child = self.child.close()
+        child = self.child
         self.child = None
+        if child is None:
+            return  # すでに閉じている
         try:
             child.close()
         except Exception:
@@ -505,7 +505,7 @@ class MyTelnetT1(MyTelnetT0):
     _Linemode = b'\x22'             # 34 Linemode [RFC1184]
     _X_Display_Location = b'\x23'   # 35 X Display Location [RFC1096]
     _EnvironmentOpt = b'\x24'       # 36 Environment Option [RFC1408]
-    _Authentication_Opt = b'\25'    # 37 Authentication Option [RFC2941]
+    _Authentication_Opt = b'\x25'   # 37 Authentication Option [RFC2941]
     _EncryptionOpt = b'\x26'        # 38 Encryption Option [RFC2946]
     _New_EnvironmentOpt = b'\x27'   # 39 New Environment Option [RFC1572]
 
@@ -589,7 +589,7 @@ class MyTelnetT1(MyTelnetT0):
                     self.state = MyTelnetT1._SB + b'op'
                 else:
                     self.state = MyTelnetT1._NULL
-                    mess = mess + b'IAC_Unkown'
+                    mess = mess + b'IAC_Unknown'
             elif self.state == MyTelnetT1._WILL:
                 self.print(f"IAC WILL {char_data[0]}")
                 self.state = MyTelnetT1._NULL
@@ -598,10 +598,7 @@ class MyTelnetT1(MyTelnetT0):
                 elif char_data == MyTelnetT1._ECHO:
                     self.do_iac_will_echo(char_data)
                 else:
-                    self.do_iac_will_any(char_data)
-                    # 上記以外は _WONT を返す
-                    self.send_binary(MyTelnetT1._IAC + MyTelnetT1._DONT + char_data)
-                    self.print(f"res IAC DONT {char_data[0]}")
+                    self.do_iac_will_any(char_data)  # 上記以外は _DONT を返す
             elif self.state == MyTelnetT1._WONT:
                 self.print(f"IAC WONT {char_data[0]}")
                 self.state = MyTelnetT1._NULL
@@ -666,7 +663,7 @@ class MyTelnetT1(MyTelnetT0):
                 else:
                     mess = mess + char_data  # CR を除いたものを入れます
             else:
-                raise TypeError(f"Stateus error {int(self.state)}/{char_data[0]}")
+                raise TypeError(f"Status error {self.state}/{char_data[0]}")
         # print(f"change_stream end /{mess}/")
         return mess
 
@@ -721,6 +718,10 @@ class MyShellThread(threading.Thread):
         # print(f"MyShellThread_run() start f={type(self.myShell)} n={self.name}")
         while self.myShell.is_active() != 0:
             ans = self.stream.read(1)
+            if ans == '':
+                # プロセスが終了したので受信を終える
+                self.myShell.active = 0
+                break
             # print(f"start n={self.name} a=/{ans}/")
             with self.myShell.get_lock():
                 self.myShell.data = self.myShell.data + ans
@@ -1037,7 +1038,7 @@ class TtlPaserWolker(ABC, SplitEscape):
                     result = int(self.get_value('result'))
                     error_data = self.get_value('error')
                     if result == 0:
-                        raise TtlResultFlagException(f"Exceptiont (result==0) f={filename} e=/{error_data}/")
+                        raise TtlResultFlagException(f"Exception (result==0) f={filename} e=/{error_data}/")
             #
         except TtlGotoFlagException as goto_label:
             tb_obj = goto_label.__traceback__
@@ -1176,7 +1177,7 @@ class TtlPaserWolker(ABC, SplitEscape):
             if isinstance(data, str):
                 result = self.get_value(data)
             elif 'name' not in data:
-                raise TypeError(f"unkown name data={str(data)}")
+                raise TypeError(f"unknown name data={str(data)}")
             elif 'P11ExpressionContext' == data['name']:
                 result = self.do_p11_expression(data['child'])
             elif 'P10ExpressionContext' == data['name']:
@@ -1210,7 +1211,7 @@ class TtlPaserWolker(ABC, SplitEscape):
             elif 'KeywordContext' == data['name']:
                 result = self.get_keyword(data)
             else:
-                raise TypeError(f"unkown keyword n={data['name']}")
+                raise TypeError(f"unknown keyword n={data['name']}")
         except ZeroDivisionError as e:
             if isinstance(data, dict):
                 if 'line' in data:
@@ -1345,7 +1346,7 @@ class TtlPaserWolker(ABC, SplitEscape):
                 if ifFlag == 0:
                     self.do_statement_context(x['child'][1:])
             else:
-                self.stop(error=f"### l={line} execute_result Unkown name={name} x={x}")
+                self.stop(error=f"### l={line} execute_result Unknown name={name} x={x}")
             if self.end_flag:
                 break
 
@@ -1414,7 +1415,7 @@ class TtlPaserWolker(ABC, SplitEscape):
                     p3 = self.get_data_int(x['child'][3])
                     p_len = len(x['child'])
                     p4 = 0
-                    if 5 < p_len:
+                    if 5 <= p_len:
                         p4 = self.get_data_int(x['child'][4])
                     p5 = 0
                     if 6 <= p_len:
@@ -1678,7 +1679,7 @@ class TtlPaserWolker(ABC, SplitEscape):
                     if 4 <= len(x['child']):
                         p3 = self.get_key_name(x['child'][3])
                     p4 = None
-                    if 4 <= len(x['child']):
+                    if 5 <= len(x['child']):
                         p4 = self.get_key_name(x['child'][4])
                     self.do_filestat(p1, p2, p3, p4)
                 elif 'filetruncate' == command_name:
@@ -1803,7 +1804,7 @@ class TtlPaserWolker(ABC, SplitEscape):
                     self.do_getdate(x['child'][1:], format='%H:%M:%S')
                 elif 'getttdir' == command_name:
                     p1 = self.get_key_name(x['child'][1])
-                    self.set_value(p1, self.current_dir)
+                    self.set_value(p1, str(self.current_dir))
                 elif 'getver' == command_name:
                     p1 = self.get_key_name(x['child'][1])
                     p2 = None
@@ -1854,13 +1855,13 @@ class TtlPaserWolker(ABC, SplitEscape):
             elif 'LabelContext' == name:
                 pass
             else:
-                raise TypeError(f"### l={line} Unkown context name={name}")
+                raise TypeError(f"### l={line} Unknown context name={name}")
 
     def do_command_context(self, name, line, data_list):
         ''' command context '''
         self.print_command(name, line, data_list)
         if 'passwordbox' == name or 'inputbox' == name:
-            # GUIでしかできないのでダニーを入れておく
+            # GUIでしかできないのでダミーを入れておく
             # 必要なら do_command_context() を override してください
             # print(f"super.do_command_context {name} start")
             self.set_value('inputstr', 'aaa')
@@ -1890,7 +1891,7 @@ class TtlPaserWolker(ABC, SplitEscape):
             pass
         else:
             self.print_command(name, line, data_list)
-            raise TypeError(f"### l={line} Unsupport command={name}")
+            raise TypeError(f"### l={line} Unsupported command={name}")
 
     def do_goto_context(self, line, label_str):
         #
@@ -1918,21 +1919,21 @@ class TtlPaserWolker(ABC, SplitEscape):
             #
             try:
                 self.do_statement_context(data_list[4:-1])
-                #
-                if self.end_flag:
-                    break
-                #
-                self.set_value(intvar, self.get_value(intvar) + add)
-                if 0 < add:
-                    if last < self.get_value(intvar):
-                        break
-                else:
-                    if self.get_value(intvar) < last:
-                        break
             except TtlContinueFlagException:
-                pass
+                pass  # continue でもカウンタは進める
             except TtlBreakFlagException:
                 break
+            #
+            if self.end_flag:
+                break
+            #
+            self.set_value(intvar, self.get_value(intvar) + add)
+            if 0 < add:
+                if last < self.get_value(intvar):
+                    break
+            else:
+                if self.get_value(intvar) < last:
+                    break
 
     def do_while_endwhile_context(self, data_list):
         while self.get_data_int(data_list[1]) != 0:
@@ -2354,7 +2355,7 @@ class TtlPaserWolker(ABC, SplitEscape):
                     com_key = self.normpath(com_key)
                 else:
                     # 知らないパラメータが来たら停止する
-                    self.set_value('error', f"unkown paramater={param}")
+                    self.set_value('error', f"unknown parameter={param}")
                     self.set_value('result', 0)
                     return
         #
@@ -2425,6 +2426,7 @@ class TtlPaserWolker(ABC, SplitEscape):
                 paramiko.ssh_exception.NoValidConnectionsError,
                 paramiko.AuthenticationException,
                 paramiko.SSHException,
+                OSError,  # タイムアウトや到達不可、鍵ファイルなし
             ) as e:
                 self.set_value('error', f"### l={line} {type(e).__name__} e={e}")
                 self.set_value('result', 0)
@@ -2444,7 +2446,7 @@ class TtlPaserWolker(ABC, SplitEscape):
         for data in data_list:
             result = self.get_data(data)
             if isinstance(result, int):
-                result = chr(data & 0xFF)
+                result = chr(result & 0xFF)
             self.set_log_inner(result)
 
     def do_enablekeyb(self, command_name: str, line: int, p1):
@@ -2612,10 +2614,10 @@ class TtlPaserWolker(ABC, SplitEscape):
         '''get Elapsed Timestamp'''
         total_seconds = 0
         if start is not None:
-            total_seconds = int(start - time.time())
+            total_seconds = int(time.time() - start)
         day = total_seconds // (60 * 60 * 24)
         hours = (total_seconds // (60 * 60)) % 24
-        minutes = (total_seconds // 60) % 3600
+        minutes = (total_seconds // 60) % 60
         seconds = total_seconds % 60
         return f"[{day} {hours:02}:{minutes:02}:{seconds:02}]"
 
@@ -2648,7 +2650,7 @@ class TtlPaserWolker(ABC, SplitEscape):
             self.invoke_send(result)
 
     def do_sendbreak(self):
-        '''sendbrake'''
+        '''sendbreak'''
         # print(f"do_sendbreak() d={data_list}")
         self.invoke_send("\x03")
 
@@ -2669,7 +2671,7 @@ class TtlPaserWolker(ABC, SplitEscape):
     def do_setecho(self, line, p1):
         '''setecho'''
         if p1 != 0:
-            raise TypeError(f"## l={line} Unsupport exception echo!=0")
+            raise TypeError(f"## l={line} Unsupported exception echo!=0")
 
     def do_setflowctrl(self, p1):
         '''setflowctrl'''
@@ -2706,9 +2708,17 @@ class TtlPaserWolker(ABC, SplitEscape):
         '''set title'''
         self.title = title
 
+    def is_shell_active(self) -> bool:
+        '''接続中なら True'''
+        if self.shell is None:
+            return False
+        if isinstance(self.shell, MyAbstract):
+            return self.shell.is_active() != 0
+        return bool(self.shell.active)  # paramiko の Channel
+
     def do_testlink(self):
         '''testlink'''
-        if self.shell is None or not self.shell.active:
+        if not self.is_shell_active():
             self.set_value('result', 0)
         else:
             self.set_value('result', 2)
@@ -2939,8 +2949,8 @@ class TtlPaserWolker(ABC, SplitEscape):
         index = index - 1  # 1オリジン
         strvar_pre = strvar_val[0:index]
         strvar_val = strvar_val[index:]
-        strvar_val = strvar_pre + re.sub(regex, newstr, strvar_val)
         try:
+            strvar_val = strvar_pre + re.sub(regex, newstr, strvar_val)
             self.set_value(strvar, strvar_val)
             self.set_value('result', 1)
         except (re.error, TypeError, ValueError):
@@ -3029,7 +3039,7 @@ class TtlPaserWolker(ABC, SplitEscape):
         if file_handle_file is None:
             return
         try:
-            self.file_handle.close()
+            file_handle_file.close()
         except Exception:
             pass
 
@@ -3077,7 +3087,7 @@ class TtlPaserWolker(ABC, SplitEscape):
     ):
         '''fileopen'''
         if file_handle in self.file_handle_list:
-            self.do_fileClose(file_handle)
+            self.do_fileclose(file_handle)
         filename = self.normpath(filename)
         self.file_handle_list[file_handle] = {}
         self.file_handle_list[file_handle]['file_handle'] = None
@@ -3091,6 +3101,11 @@ class TtlPaserWolker(ABC, SplitEscape):
         #
         try:
             text = file_handle_file.readline()
+            if text == b'':
+                # ファイルの終端に到達した
+                self.set_value(strvar, '')
+                self.set_value('result', 1)
+                return
             text = text.decode('utf-8', errors='xmlcharrefreplace')
             text = text.rstrip("\n").rstrip("\r")
             self.set_value(strvar, text)
@@ -3163,8 +3178,7 @@ class TtlPaserWolker(ABC, SplitEscape):
             filename = self.normpath(filename)
             size_val = os.path.getsize(filename)
         except FileNotFoundError:
-            self.set_value(size, 0)
-            size_val = 0
+            size_val = 0  # ファイルがないので新規作成する
         if size_val == size:
             return
         try:
@@ -3206,7 +3220,7 @@ class TtlPaserWolker(ABC, SplitEscape):
     def do_findfirst(self, line, file_handle, file_name: str, strvar: str):
         '''findfirst'''
         if file_handle in self.file_handle_list:
-            self.do_fileClose(file_handle)
+            self.do_fileclose(file_handle)
         self.file_handle_list[file_handle] = {}
         self.file_handle_list[file_handle]['file_handle'] = MyFindfirst(file_name)
         self.file_handle_list[file_handle]['filename'] = file_name
@@ -3227,7 +3241,7 @@ class TtlPaserWolker(ABC, SplitEscape):
             folder_name = self.normpath(folder_name)
             os.mkdir(folder_name)
             self.set_value('result', 1)
-        except FileNotFoundError:
+        except OSError:
             self.set_value('result', 0)
 
     def do_folderdelete(self, folder_path):
@@ -3371,23 +3385,9 @@ class TtlPaserWolker(ABC, SplitEscape):
 
     def do_checksum8(self, p1: str, p2: str):
         p2_byte = p2.encode('utf-8')
-        self.get_checksum(p1, p2_byte, 0x0F)
-
-    def do_checksum8file(self, p1: str, p2: str):
-        self.set_value(p1, 0)  # default value
-        try:
-            with open(p2, 'rb') as f:
-                p2_byte = f.read()
-                self.get_checksum(p1, p2_byte, 0x0F)
-                self.set_value('result', 0)
-        except Exception:
-            self.set_value('result', -1)
-
-    def do_checksum16(self, p1: str, p2: str):
-        p2_byte = p2.encode('utf-8')
         self.get_checksum(p1, p2_byte, 0xFF)
 
-    def do_checksum16file(self, p1: str, p2: str):
+    def do_checksum8file(self, p1: str, p2: str):
         self.set_value(p1, 0)  # default value
         try:
             with open(p2, 'rb') as f:
@@ -3397,16 +3397,30 @@ class TtlPaserWolker(ABC, SplitEscape):
         except Exception:
             self.set_value('result', -1)
 
-    def do_checksum32(self, p1: str, p2: str):
+    def do_checksum16(self, p1: str, p2: str):
         p2_byte = p2.encode('utf-8')
         self.get_checksum(p1, p2_byte, 0xFFFF)
+
+    def do_checksum16file(self, p1: str, p2: str):
+        self.set_value(p1, 0)  # default value
+        try:
+            with open(p2, 'rb') as f:
+                p2_byte = f.read()
+                self.get_checksum(p1, p2_byte, 0xFFFF)
+                self.set_value('result', 0)
+        except Exception:
+            self.set_value('result', -1)
+
+    def do_checksum32(self, p1: str, p2: str):
+        p2_byte = p2.encode('utf-8')
+        self.get_checksum(p1, p2_byte, 0xFFFFFFFF)
 
     def do_checksum32file(self, p1: str, p2: str):
         self.set_value(p1, 0)  # default value
         try:
             with open(p2, 'rb') as f:
                 p2_byte = f.read()
-                self.get_checksum(p1, p2_byte, 0xFFFF)
+                self.get_checksum(p1, p2_byte, 0xFFFFFFFF)
                 self.set_value('result', 0)
         except Exception:
             self.set_value('result', -1)
@@ -3474,7 +3488,6 @@ class TtlPaserWolker(ABC, SplitEscape):
         # print(f"### l={line} do_exec() ")
         data_len = len(data_line)
         command = self.get_data(data_line[0])
-        command_list = re.split(r"[ \t]+", command)
         show = 1  # SW_SHOWNORMAL
         if 2 <= (data_len):
             show = self.get_data(data_line[1]).lower()
@@ -3496,7 +3509,6 @@ class TtlPaserWolker(ABC, SplitEscape):
             base_directory = self.get_data(data_line[3])
             if not os.path.isdir(base_directory):
                 base_directory = '.'
-        # print(f"\tcommand_list={command_list}")
         # print(f"\tshow={show}")
         # print(f"\twait={wait}")
         # print(f"\tbase_directory={base_directory}")
@@ -3507,7 +3519,7 @@ class TtlPaserWolker(ABC, SplitEscape):
             si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
             si.wShowWindow = 0  # SW_HIDE
         p = subprocess.Popen(
-            command_list, startupinfo=si, cwd=base_directory, shell=True
+            command, startupinfo=si, cwd=base_directory, shell=True
         )
         if wait != 0:
             p.wait()  # プロセスが終了するまで待機

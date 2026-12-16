@@ -121,7 +121,7 @@ strconcat command base_password
 connect command
 if result <> 2 then
     int2str strvar result
-    message = "connection failer "
+    message = "connection failed "
     strconcat message strvar
     messagebox command message
     call call_ending
@@ -402,7 +402,7 @@ return
     sendln command
     wait command
     if result == 0 then
-        messagebox 'input command timeout failer' command
+        messagebox 'input command timeout failed' command
         call call_ending
         end
     endif
@@ -429,7 +429,7 @@ return
     sendln command
     wait command
     if result == 0 then
-        messagebox 'input command timeout failer' command
+        messagebox 'input command timeout failed' command
         call call_ending
         end
     endif
@@ -476,7 +476,7 @@ return
             continue
         elseif result_type == 6 then
             if password_flag <> 0 then
-                message = 'passdword ng!'
+                message = 'password ng!'
                 messagebox message 'title'
                 call call_ending
                 end
@@ -505,7 +505,7 @@ return
             continue
         else
             int2str strvar result_type
-            message = "next promot not found("
+            message = "next prompt not found("
             strconcat message strvar
             strconcat message ")"
             messagebox message 'title'
@@ -524,7 +524,7 @@ return
     sendln command
     wait command
     if result == 0 then
-        messagebox 'input command timeout failer' command
+        messagebox 'input command timeout failed' command
         call call_ending
         end
     endif
@@ -542,14 +542,14 @@ return
             break
         elseif result_type == 2 then
             if password_flag <> 0 then
-                message = 'passdword ng!'
+                message = 'password ng!'
                 messagebox message 'title'
                 call call_ending
                 end
             endif
             wait ':'
             if result == 0 then
-                messagebox 'sudo password timeout failer' command
+                messagebox 'sudo password timeout failed' command
                 call call_ending
                 end
             endif
@@ -561,7 +561,7 @@ return
             continue
         else
             int2str strvar result_type
-            message = "sudo promot not found("
+            message = "sudo prompt not found("
             strconcat message strvar
             strconcat message ")"
             messagebox message 'title'
@@ -770,7 +770,9 @@ class NextNextTtlPaserWolker(TtlPaserWolker):
 
 class MyWindowsProcess():
     def __init__(self, command_next_list: str):
-        self.default_locale = locale.getencoding()
+        # chcp.com には 'cp932' ではなく '932' のような数字を渡す必要がある
+        code_page = locale.getencoding().lower().removeprefix('cp')
+        self.default_locale = code_page if code_page.isdigit() else '65001'
         self.process = subprocess.Popen(command_next_list, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
         #
         # 英語にしないと日本語で表示され、OK/NGが分からなくなる
@@ -780,8 +782,10 @@ class MyWindowsProcess():
         return self.process.stdout.readable()
 
     def read(self, length: int) -> str:
-        self.process.stdout.flush
-        return self.process.stdout.read(1)
+        ans = self.process.stdout.read(1)
+        if ans == '':
+            return None  # プロセスが終了した
+        return ans
 
     def close(self):
         # localeをもとに戻す
@@ -836,17 +840,15 @@ class MyLinuxProcess():
                 work = self.result
                 self.result = None
             else:
-                work = self.result[:self.result]
-                self.result = self.result[self.result + 1:]
-        elif self.recv_ready():
-            work = self.recv(length)
-        if self.child is None:
-            return None
+                work = self.result[:length]
+                self.result = self.result[length:]
         return work
 
     def close(self):
-        child = self.child.close()
+        child = self.child
         self.child = None
+        if child is None:
+            return  # すでに閉じている
         try:
             child.close()
         except Exception:
@@ -876,7 +878,7 @@ class MyThread():
                     self.next_next_ping.log[type] = {}
                 if command not in self.next_next_ping.log[type]:
                     self.next_next_ping.log[type][command] = {}
-                self.next_next_ping.log[type][command]['stdout'] = 'unkown'
+                self.next_next_ping.log[type][command]['stdout'] = 'unknown'
                 for command_dict in self.next_next_ping.init['data']:
                     if type in command_dict['name']:
                         # hit
@@ -904,7 +906,10 @@ class MyThread():
                 self.next_next_ping.log[type][command]['date'] = date
                 #
                 self.next_next_ping.root.after(
-                    0, lambda: self.next_next_ping.command_ping_threading(result, date, type, command))
+                    0, lambda r=result, d=date, t=type, c=command: self.next_next_ping.command_ping_threading(r, d, t, c))
+                # 次のループで前回の結果を参照できるように保持する
+                values[0] = result
+                values[1] = date
                 self.command_status_threading(f"{result} {display_name} ({type}) {command}")
                 #
                 if not self.non_stop_flag:
@@ -929,7 +934,8 @@ class MyThread():
         try:
             self.paser = NextNextTtlPaserWolker(self.threading, self.next_next_ping, self.next_next_ping.log[type][param])
         except Exception as e:
-            self.paser.set_log_inner(f"Exception create {str(e)}")
+            self.paser = None
+            self.next_next_ping.log[type][param]['stdout'] = f"Exception create {str(e)}"
             return 0  # this is NG!
         try:
             if not os.path.isabs(filename):
@@ -1104,12 +1110,11 @@ class NextNextPing():
             self.next_json_save(file_path, self.log)
 
     def load_log(self):
-        ''' logを保存 '''
+        ''' logを読み込み '''
         self.stop()
         base_dir = self.init['setting']
         base_dir = os.path.abspath(base_dir)  # 絶対パスに変換
         base_dir = os.path.dirname(base_dir)  # フォルダのみ抽出
-        full_path = os.path.join(base_dir, NextNextPing.LOG_JSON)  # ファイル名を決定
         file_path = filedialog.askopenfilename(
             defaultextension='.json',
             filetypes=[('json files', '*.json'), ('All files', '*.*')],
@@ -1118,7 +1123,7 @@ class NextNextPing():
             title='Load log'
         )
         if file_path:
-            self.log = self.next_json_load(full_path)
+            self.log = self.next_json_load(file_path)
             #
             # アップデートまで実行する
             self.update_setting()
@@ -1555,7 +1560,7 @@ class NextNextPing():
         #
         main_frame = ttk.Frame(tab3)
         self.log_text = tk.Text(main_frame)
-        self.log_text.insert(1.0, 'Please attache table for result tag.')
+        self.log_text.insert(1.0, 'Please select a row in the result tab.')
         self.log_text.pack(pady=2, padx=2, fill=tk.BOTH, expand=True)
         # スクロールバーの設定
         vsb = ttk.Scrollbar(main_frame, orient=tk.VERTICAL, command=self.log_text.yview)
@@ -1631,6 +1636,7 @@ class NextNextPing():
             title=p1,
             initialdir=base_dir
         )
+        self.result = None
         if dialog_path:
             # 成功した！
             self.result = dialog_path
@@ -1778,7 +1784,7 @@ class NextNextPing():
         elif next_ssh == 2:  # 0=Windows , 1=SSH login , 2=SSH->SSH login
             ans = f"{row_index}_ok_{next_ip}_{action_name}"
         else:
-            ans = 'unkown_next_ssh'
+            ans = 'unknown_next_ssh'
         #
         for replace_target in [
                 '.',  # ipv4
@@ -1790,7 +1796,7 @@ class NextNextPing():
                 '@']:  # account
             ans = ans.replace(replace_target, '-')
         for replace_target in [
-                ',', '\'', '\'', '<', '>', '(', ')', '[', ']', ';', ' ', "\r", "\n", "\t"]:
+                ',', '\'', '"', '<', '>', '(', ')', '[', ']', ';', ' ', "\r", "\n", "\t"]:
             ans = ans.replace(replace_target, '')
         return ans + '.ttl'
 
@@ -1912,7 +1918,7 @@ class NextNextPing():
         label_text_list = []
         label_text_list.append(f"nextnextping Version {str(VERSION)} (C)2025 Toshikazu Ando")
         label_text_list.append('')
-        label_text_list.append('Powerd by:')
+        label_text_list.append('Powered by:')
         label_text_list.append('  ANTLR 4.13.2')
         label_text_list.append(f"  Python {sys.version}")
         label_text_list.append('')
@@ -2070,13 +2076,13 @@ class NextNextPing():
                 file_head_data = "; \n"
             #
             display_name = target_display
-            for replace_target in ['@', ':', ',', '\'', '\'', '<', '>', '(', ')', '[', ']', ';', '#', ' ', "\r", "\n", "\t"]:
+            for replace_target in ['@', ':', ',', '\'', '"', '<', '>', '(', ')', '[', ']', ';', '#', ' ', "\r", "\n", "\t"]:
                 display_name = display_name.replace(replace_target, '')
             new_text = new_text + file_head_data
             new_text = new_text + '[' + display_name + ']'
             #
             if next_ssh == 0:
-                # windowsから打つ場合はttlいらな
+                # windowsから打つ場合はttlはいらない
                 if target_type == 1:  # '1=ping', '2=traceroute', '3=show run'
                     new_text = new_text + target_ip + "\n"
                 elif target_type == 2:
@@ -2250,7 +2256,7 @@ class PasswordDialog(simpledialog.Dialog):
 
 
 class ListboxDialog(simpledialog.Dialog):
-    def __init__(self, parent, title, options, message='Plrease select', pos=None):
+    def __init__(self, parent, title, options, message='Please select', pos=None):
         self.options = options
         self.selection = None
         self.message = message

@@ -93,7 +93,7 @@ strconcat command base_password
 connect command
 if result <> 2 then
     int2str strvar result
-    message = "connection failer "
+    message = "connection failed "
     strconcat message strvar
     messagebox command message
     call call_ending
@@ -374,7 +374,7 @@ return
     sendln command
     wait command
     if result == 0 then
-        messagebox 'input command timeout failer' command
+        messagebox 'input command timeout failed' command
         call call_ending
         end
     endif
@@ -401,7 +401,7 @@ return
     sendln command
     wait command
     if result == 0 then
-        messagebox 'input command timeout failer' command
+        messagebox 'input command timeout failed' command
         call call_ending
         end
     endif
@@ -448,7 +448,7 @@ return
             continue
         elseif result_type == 6 then
             if password_flag <> 0 then
-                message = 'passdword ng!'
+                message = 'password ng!'
                 messagebox message 'title'
                 call call_ending
                 end
@@ -477,7 +477,7 @@ return
             continue
         else
             int2str strvar result_type
-            message = "next promot not found("
+            message = "next prompt not found("
             strconcat message strvar
             strconcat message ")"
             messagebox message 'title'
@@ -496,7 +496,7 @@ return
     sendln command
     wait command
     if result == 0 then
-        messagebox 'input command timeout failer' command
+        messagebox 'input command timeout failed' command
         call call_ending
         end
     endif
@@ -514,14 +514,14 @@ return
             break
         elseif result_type == 2 then
             if password_flag <> 0 then
-                message = 'passdword ng!'
+                message = 'password ng!'
                 messagebox message 'title'
                 call call_ending
                 end
             endif
             wait ':'
             if result == 0 then
-                messagebox 'sudo password timeout failer' command
+                messagebox 'sudo password timeout failed' command
                 call call_ending
                 end
             endif
@@ -533,7 +533,7 @@ return
             continue
         else
             int2str strvar result_type
-            message = "sudo promot not found("
+            message = "sudo prompt not found("
             strconcat message strvar
             strconcat message ")"
             messagebox message 'title'
