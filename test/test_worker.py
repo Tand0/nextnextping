@@ -384,7 +384,8 @@ def test_send_after_serial_close():
 class FakeChannel:
     ''' paramiko の Channel の代わり '''
     def __init__(self, error):
-        self.active = True
+        self.active = True  # 本物と同じく、閉じても変わらない
+        self.closed = False
         self.error = error
 
     def recv_ready(self):
@@ -397,7 +398,7 @@ class FakeChannel:
         raise self.error
 
     def close(self):
-        self.active = False
+        self.closed = True
 
 
 def test_send_after_ssh_disconnect():
@@ -416,3 +417,143 @@ def test_loginfo_is_unsupported(run, text):
     ''' 変数が未定義でも、未対応のコマンドだと分かるエラーになる '''
     with pytest.raises(TypeError, match='Unsupported command=loginfo'):
         run(text + '\n')
+
+
+def run_with_limit(worker, text):
+    ''' マクロが終わらないときは 20 秒で打ち切って失敗にする '''
+    timer = threading.Timer(20, worker.stop)
+    timer.start()
+    try:
+        worker.execute('none.ttl', ['none.ttl'], data=text, ignore_result=True)
+        assert not timer.finished.is_set(), '待ちが終わらない'
+    finally:
+        timer.cancel()
+        worker.stop()
+
+
+# timeout は設定しない(無限待ちの設定)
+AFTER_CLOSE = '''
+wait 'none' 'last'
+before = result
+wait 'never'
+after_wait = result
+waitln 'never'
+after_waitln = result
+recvln
+recvln
+after_recvln = result
+testlink
+link = result
+'''
+
+
+def check_after_close(worker):
+    names = ('before', 'after_wait', 'after_waitln', 'after_recvln', 'link')
+    assert [worker.get_value(x) for x in names] == [2, 0, 0, 0, 0]
+
+
+class SshServer(worker_module.paramiko.ServerInterface):
+    def __init__(self):
+        self.shell = threading.Event()
+
+    def check_auth_password(self, username, password):
+        return worker_module.paramiko.AUTH_SUCCESSFUL
+
+    def check_channel_request(self, kind, chanid):
+        return worker_module.paramiko.OPEN_SUCCEEDED
+
+    def check_channel_pty_request(self, *args):
+        return True
+
+    def check_channel_shell_request(self, channel):
+        self.shell.set()
+        return True
+
+
+@pytest.mark.parametrize('abrupt', [False, True])
+def test_wait_after_ssh_disconnect(abrupt):
+    ''' SSH サーバーが切断したら wait 系が終わる '''
+    paramiko = worker_module.paramiko
+    key = paramiko.ECDSAKey.generate()
+
+    def serve(server):
+        sock, ignore = server.accept()
+        transport = paramiko.Transport(sock)
+        transport.add_server_key(key)
+        handler = SshServer()
+        transport.start_server(server=handler)
+        channel = transport.accept(10)
+        handler.shell.wait(10)
+        channel.sendall(b'last')
+        time.sleep(0.5)
+        if abrupt:
+            sock.close()  # SSH の終了手順なしで切る
+            transport.close()
+        else:
+            channel.close()
+            time.sleep(1)
+            transport.close()
+
+    with socket.create_server(('127.0.0.1', 0)) as server:
+        thread = threading.Thread(target=serve, args=(server,), daemon=True)
+        thread.start()
+        port = server.getsockname()[1]
+        worker = PyttlTtlPaserWolker()
+        run_with_limit(worker, f"connect '127.0.0.1:{port} /ssh /user=a /passwd=b'\n" + AFTER_CLOSE)
+        check_after_close(worker)
+        thread.join(10)
+
+
+def test_wait_after_telnet_disconnect():
+    ''' telnet サーバーが切断したら wait 系が終わる '''
+    def serve(server):
+        sock, ignore = server.accept()
+        sock.sendall(b'last')
+        sock.close()
+
+    with socket.create_server(('127.0.0.1', 0)) as server:
+        threading.Thread(target=serve, args=(server,), daemon=True).start()
+        port = server.getsockname()[1]
+        worker = PyttlTtlPaserWolker()
+        run_with_limit(worker, f"connect '127.0.0.1:{port} /nossh'\n" + AFTER_CLOSE)
+        check_after_close(worker)
+
+
+def test_wait_after_cmd_exit():
+    ''' /cmd のプロセスが終了したら wait 系が終わる '''
+    worker = PyttlTtlPaserWolker()
+    run_with_limit(worker, '''
+connect '/cmd'
+sendln 'exit'
+wait 'never'
+after = result
+testlink
+''')
+    assert worker.get_value('after') == 0
+    assert worker.get_value('result') == 0
+
+
+def test_wait_after_serial_error():
+    ''' シリアルポートが外れたら wait が終わる '''
+    class Port:
+        def flush(self):
+            raise OSError('device removed')
+
+        def close(self):
+            pass
+
+    worker = PyttlTtlPaserWolker()
+    worker.shell = worker_module.MySerial.__new__(worker_module.MySerial)
+    worker.shell.read_ser = Port()
+    worker.shell.data = b'last'
+    timer = threading.Timer(10, worker.stop)
+    timer.start()
+    try:
+        worker.invoke_wait(['last'])
+        assert worker.get_value('result') == 1
+        worker.invoke_wait(['never'])
+        assert worker.get_value('result') == 0
+        assert not worker.end_flag, '待ちが終わらない'
+    finally:
+        timer.cancel()
+        worker.stop()

@@ -39,6 +39,7 @@ testlink
 
 - 1 is never returned.
 - On a telnet connection, a disconnection by the other side is detected when data is read. Call `flushrecv` before this command.
+- In version 1.34 and earlier, 2 was returned on an SSH connection even if the other side had closed the connection.
 
 ## Example
 

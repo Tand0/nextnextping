@@ -315,10 +315,10 @@ class MySerial(MyAbstract):
             return True  # 残りデータがあるなら無条件OK
         if self.read_ser is None:
             return False
-        self.read_ser.flush()
-        if not self.read_ser.readable():
-            return False
         try:
+            self.read_ser.flush()
+            if not self.read_ser.readable():
+                return False
             self.data = self.read_ser.read(size=256)
         except Exception:
             self.close()  # エラー がでたので強制終了
@@ -422,10 +422,10 @@ class MyTelnetT0(MyAbstract):
                 self.close()
                 return False
             self.data = self.change_stream(recv_data)
-        except ConnectionResetError:
-            self.close()
-            return False
         except socket.timeout:
+            return False
+        except OSError:
+            self.close()  # 切断された
             return False
         return 0 < len(self.data)
 
@@ -2729,7 +2729,8 @@ class TtlPaserWolker(ABC, SplitEscape):
             return False
         if isinstance(self.shell, MyAbstract):
             return self.shell.is_active() != 0
-        return bool(self.shell.active)  # paramiko の Channel
+        # paramiko の Channel は切断されても active のままなので closed も見る
+        return bool(self.shell.active) and not self.shell.closed
 
     def do_testlink(self):
         '''testlink'''
@@ -2801,6 +2802,8 @@ class TtlPaserWolker(ABC, SplitEscape):
                 break
             #
             # m_timeout は 0 の時無限待ちになる
+            # 切断の直前に届いたデータを取りこぼさないよう、接続状態を先に見る
+            active = self.is_shell_active()
             if local_ssh.recv_ready():
                 now_time = time.time()  # 最後の時間更新
                 # print("recv start! ============")
@@ -2813,6 +2816,10 @@ class TtlPaserWolker(ABC, SplitEscape):
                 self.set_log_inner(output)
                 self.stdout = self.stdout + output
                 #
+            elif not active:
+                # 相手が接続を切っていて、残りのデータもない
+                result = 0
+                break
             else:
                 # print("sleep")
                 time.sleep(0.1)

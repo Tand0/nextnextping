@@ -19,7 +19,7 @@ Grammar ([how to read](./command.md#how-to-read-the-syntax)):
 ## Description of this command
 
 - Waits until a line break (LF) is received.
-- `result` is set to 1 when a line has been received. `result` is set to 0 if a timeout occurs or if there is no connection.
+- `result` is set to 1 when a line has been received. `result` is set to 0 if a timeout occurs, if there is no connection, or if the other side closes the connection. Data received before the disconnection is still checked.
 - The timeout is the sum of the system variables `timeout` (seconds) and `mtimeout` (milliseconds). It restarts each time data is received. If both are 0 or not set, the command waits forever.
 
 ### Differences between Windows and WSL
@@ -35,7 +35,7 @@ recvln
 ## Remarks
 
 - Unlike Tera Term, the received line is NOT set in `inputstr`.
-- Even if the other side closes the connection, the command waits until the timeout. Set a timeout to avoid waiting forever.
+- In version 1.34 and earlier, this command waited until the timeout even if the other side had closed the connection.
 
 ## Example
 

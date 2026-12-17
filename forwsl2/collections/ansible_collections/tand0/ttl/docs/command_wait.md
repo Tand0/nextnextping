@@ -24,7 +24,7 @@ Grammar ([how to read](./command.md#how-to-read-the-syntax)):
 
 - Waits until one of the strings is received.
 - `result` is set to the number of the string that was found (1 for the first parameter). If more than one is found, the one that appears first in the received data is used.
-- `result` is set to 0 if a timeout occurs or if there is no connection.
+- `result` is set to 0 if a timeout occurs, if there is no connection, or if the other side closes the connection. Data received before the disconnection is still checked.
 - The timeout is the sum of the system variables `timeout` (seconds) and `mtimeout` (milliseconds). It restarts each time data is received. If both are 0 or not set, the command waits forever.
 - Data up to the string that was found is discarded. Data after it is kept for the next command.
 
@@ -41,7 +41,7 @@ wait 'login:' 'password:'
 
 ## Remarks
 
-- Even if the other side closes the connection, the command waits until the timeout. Set a timeout to avoid waiting forever.
+- In version 1.34 and earlier, this command waited until the timeout even if the other side had closed the connection.
 - Escape sequences such as colors are removed before comparison.
 
 ## Example
