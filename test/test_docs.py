@@ -81,7 +81,7 @@ def test_command_page(page, tmp_path, monkeypatch):
     worker = DocWorker(checks)
     try:
         if 'stops the macro with an error' in example:
-            with pytest.raises(TypeError):
+            with pytest.raises(TypeError, match='Unsupported command'):
                 worker.execute('none.ttl', ['none.ttl'], data=macro, ignore_result=True)
         else:
             worker.execute('none.ttl', ['none.ttl'], data=macro, ignore_result=True)

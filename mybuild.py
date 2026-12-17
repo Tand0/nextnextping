@@ -2,7 +2,7 @@
 import os
 import subprocess
 
-VERSION = 1.33
+VERSION = 1.34
 
 
 def main():

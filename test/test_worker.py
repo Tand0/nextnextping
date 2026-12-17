@@ -4,7 +4,9 @@
 import os
 import platform
 import re
+import socket
 import sys
+import threading
 import time
 
 import pytest
@@ -330,3 +332,87 @@ def test_telnet_unknown_will_replies_once():
     sent.clear()
     telnet.change_stream(b'\xff\xfb\x05')
     assert sent == [b'\xff\xfe\x05']
+
+
+def send_with_limit(shell):
+    ''' 送信が終わらないときは 10 秒で打ち切って失敗にする '''
+    worker = PyttlTtlPaserWolker()
+    worker.shell = shell
+    timer = threading.Timer(10, worker.stop)
+    timer.start()
+    try:
+        worker.do_sendln([])
+        worker.do_sendbreak()
+        assert not worker.end_flag, '送信が終わらない'
+        worker.do_testlink()
+        return worker.get_value('result')
+    finally:
+        timer.cancel()
+        worker.stop()
+
+
+@pytest.mark.parametrize('reset', [False, True])
+def test_send_after_telnet_disconnect(reset):
+    ''' 相手が切断した後の send で止まらない(以前は無限ループ) '''
+    with socket.create_server(('127.0.0.1', 0)) as server:
+        client = socket.create_connection(server.getsockname())
+        peer, ignore = server.accept()
+        if reset:
+            client.sendall(b'unread')  # 未読を残して閉じると RST になる
+            time.sleep(0.1)
+        peer.close()
+        assert send_with_limit(worker_module.MyTelnetT0(client)) == 0
+
+
+def test_send_after_cmd_exit():
+    ''' /cmd のプロセスが終了した後の send で止まらない '''
+    shell = worker_module.MyShell('exit')
+    limit = time.time() + 10
+    while shell.is_active() != 0 and time.time() < limit:
+        time.sleep(0.05)
+    assert send_with_limit(shell) == 0
+
+
+def test_send_after_serial_close():
+    ''' シリアルポートがエラーで閉じた後の send で止まらない '''
+    shell = worker_module.MySerial.__new__(worker_module.MySerial)
+    shell.read_ser = None
+    shell.data = b''
+    assert send_with_limit(shell) == 0
+
+
+class FakeChannel:
+    ''' paramiko の Channel の代わり '''
+    def __init__(self, error):
+        self.active = True
+        self.error = error
+
+    def recv_ready(self):
+        return False
+
+    def send_ready(self):
+        return True  # 切断済みの Channel は True を返す
+
+    def send(self, message):
+        raise self.error
+
+    def close(self):
+        self.active = False
+
+
+def test_send_after_ssh_disconnect():
+    ''' SSH が切断済みでもエラーで止まらない '''
+    assert send_with_limit(FakeChannel(OSError('Socket is closed'))) == 0
+
+
+def test_send_timeout_is_reported():
+    ''' 接続中に送れなかったときは黙って捨てない '''
+    with pytest.raises(socket.timeout):
+        send_with_limit(FakeChannel(socket.timeout('timed out')))
+
+
+@pytest.mark.parametrize('text', ['loginfo name', "name = ''\nloginfo name", "loginfo 'abc'"])
+def test_loginfo_is_unsupported(run, text):
+    ''' 変数が未定義でも、未対応のコマンドだと分かるエラーになる '''
+    with pytest.raises(TypeError, match='Unsupported command=loginfo'):
+        run(text + '\n')

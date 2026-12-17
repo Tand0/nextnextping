@@ -34,8 +34,8 @@ sendbreak
 ## Remarks
 
 - Unlike Tera Term, a break signal is not sent, even on a serial connection.
-- If there is no connection, nothing is sent and no error occurs.
-- If the other side has already closed the connection, this command may wait forever. Check the connection with `testlink` before sending.
+- If there is no connection, or if the other side has closed the connection, nothing is sent and no error occurs. Use `testlink` to check the connection.
+- In version 1.33 and earlier, this command could wait forever if the other side had closed the connection.
 
 ## Example
 

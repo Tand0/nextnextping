@@ -1416,8 +1416,7 @@ class TtlPaserWolker(ABC, SplitEscape):
                 elif 'logclose' == command_name:
                     self.do_logclose()
                 elif 'loginfo' == command_name:
-                    p1 = self.get_key_name(x['child'][1])
-                    self.do_loginfo(command_name, line, p1)
+                    self.do_loginfo(command_name, line)
                 elif 'logopen' == command_name:
                     p1 = self.get_data_str(x['child'][1])
                     p2 = self.get_data_int(x['child'][2])
@@ -2531,8 +2530,9 @@ class TtlPaserWolker(ABC, SplitEscape):
         self.log_open_time = None
         self.log_line_head = True
 
-    def do_loginfo(self, name, line, p1):
-        self.do_command_context(name, line, (p1))
+    def do_loginfo(self, name, line):
+        # 未対応。引数は結果を受け取る変数で未定義のことが多いので評価しない
+        self.do_command_context(name, line, ())
 
     def do_logopen(
         self,
@@ -2703,9 +2703,18 @@ class TtlPaserWolker(ABC, SplitEscape):
             if local_shell is None:
                 # print("invoke_send shell None")
                 break
+            elif not self.is_shell_active():
+                # 相手が接続を切っているので、未接続と同じく何もしない
+                break
             elif local_shell.send_ready():
                 # print(f"send! f=/{message}/")
-                local_shell.send(message)
+                try:
+                    local_shell.send(message)
+                except socket.timeout:
+                    raise  # 接続は生きているので、送れなかったことを知らせる
+                except OSError:
+                    # 送信の直前に切断された
+                    local_shell.close()
                 break
             else:
                 time.sleep(0.1)
