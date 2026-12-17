@@ -3,6 +3,7 @@
 ''' ttl_parser_worker の回帰テスト '''
 import os
 import platform
+import re
 import sys
 import time
 
@@ -67,6 +68,26 @@ next
     assert worker.get_value('count') == 3
 
 
+@pytest.mark.parametrize('first, last', [(1, 5), (5, 1), (2, 2)])
+def test_for_counter_after_loop(run, first, last):
+    ''' ループを抜けた後のカウンタは last のまま '''
+    worker = run(f'for i {first} {last}\nx = i\nnext\n')
+    assert worker.get_value('i') == last
+
+
+def test_log_timestamp_line_head(run, tmp_path):
+    ''' 行の先頭だけに付き、最後に余分なタイムスタンプは付かない '''
+    run('''
+logopen 'l.txt' 0 0 0 1 0 0 2
+logwrite 'a'
+logwrite 'b'#10'c'#10
+logclose
+''')
+    text = (tmp_path / 'l.txt').read_bytes().decode()
+    stamp = r'\[0 00:00:0\d\.\d{3}\] '
+    assert re.fullmatch(f'{stamp}ab\n{stamp}c\n', text)
+
+
 def test_filereadln_eof(run, tmp_path):
     ''' 空行では終わらず、終端で result が 1 になる '''
     (tmp_path / 'a.txt').write_bytes(b'one\r\n\r\nthree')
@@ -120,6 +141,18 @@ def test_findfirst_matches_whole_name(run, tmp_path):
     assert worker_module.MyFindfirst('?.txt').my_list == ['a.txt']
 
 
+def test_findfirst_in_folder(run, tmp_path):
+    ''' フォルダ付きの指定、* と ? 以外は通常の文字として扱う '''
+    (tmp_path / 'd').mkdir()
+    for name in ['b', 'a.txt', 'a[1].txt']:
+        (tmp_path / 'd' / name).write_text('')
+    find = worker_module.MyFindfirst
+    assert find(os.path.join('d', 'a*.txt')).my_list == ['a.txt', 'a[1].txt']
+    assert find(os.path.join('d', 'a[1].txt')).my_list == ['a[1].txt']
+    assert find(os.path.join('d', '*.*')).my_list == ['.', '..', 'a.txt', 'a[1].txt', 'b']
+    assert find(os.path.join('none', '*')).my_list == []
+
+
 def test_filestat_optional_parameters(run, tmp_path):
     ''' 日時まで、またはサイズだけの指定でも動く '''
     (tmp_path / 'a.txt').write_text('abc')
@@ -129,12 +162,25 @@ filestat 'a.txt' size2 mtime
 filestat 'a.txt' size3 mtime drive
 ''')
     assert [worker.get_value(f'size{i}') for i in (1, 2, 3)] == [3, 3, 3]
+    assert re.fullmatch(r'\d{4}-\d\d-\d\d \d\d:\d\d:\d\d', worker.get_value('mtime'))
+    assert ':' not in worker.get_value('drive')
+
+
+def test_filestat_missing_file_keeps_variables(run):
+    worker = run('''
+size = 7
+mtime = 'M'
+drive = 'D'
+filestat 'none' size mtime drive
+''')
+    assert [worker.get_value(k) for k in ('result', 'size', 'mtime', 'drive')] == [-1, 7, 'M', 'D']
 
 
 def test_filetruncate_new_file(run, tmp_path):
     worker = run("filetruncate 'new.bin' 5\n")
     assert (tmp_path / 'new.bin').read_bytes() == bytes(5)
     assert 5 not in worker.value_list
+    assert worker.get_value('result') == 0
 
 
 def test_foldercreate_already_exists(run):
@@ -144,7 +190,7 @@ first = result
 foldercreate 'dir'
 second = result
 ''')
-    assert (worker.get_value('first'), worker.get_value('second')) == (1, 0)
+    assert (worker.get_value('first'), worker.get_value('second')) == (0, 2)  # Tera Term と同じ
 
 
 def test_strreplace_invalid_regex(run):
@@ -152,8 +198,34 @@ def test_strreplace_invalid_regex(run):
 str = 'abc'
 strreplace str 1 '(' 'x'
 ''')
-    assert worker.get_value('result') == 0
+    assert worker.get_value('result') == -1  # Tera Term と同じ
     assert worker.get_value('str') == 'abc'
+
+
+@pytest.mark.parametrize('text, pos, regex, newstr, result, expected', [
+    ('abcabc', 1, 'b', 'X', 1, 'aXcabc'),
+    ('abab', 2, 'a', 'X', 1, 'abXb'),
+    ('abc', 1, 'z', 'X', 0, 'abc'),
+    ('abc', 0, 'a', 'X', 0, 'abc'),
+    ('abc', 9, 'a', 'X', 0, 'abc'),
+    ('abc', 1, '(a)(b)', '\\2\\1', 1, '\\2\\1c'),
+])
+def test_strreplace_first_match(run, text, pos, regex, newstr, result, expected):
+    ''' 最初の1か所だけをそのままの文字で置換する(Tera Term と同じ) '''
+    worker = run(f"str = '{text}'\nstrreplace str {pos} '{regex}' '{newstr}'\n")
+    assert worker.get_value('result') == result
+    assert worker.get_value('str') == expected
+
+
+def test_folderdelete_result(run):
+    worker = run('''
+foldercreate 'dir'
+folderdelete 'dir'
+first = result
+folderdelete 'dir'
+second = result
+''')
+    assert (worker.get_value('first'), worker.get_value('second')) == (0, 2)
 
 
 def test_dispstr_number(run, capsys):
@@ -187,8 +259,8 @@ def test_elapsed_timestamp(run, monkeypatch):
     now = time.time()
     monkeypatch.setattr(worker_module.time, 'time', lambda: now)
     start = now - (((1 * 24 + 2) * 60 + 3) * 60 + 4)
-    assert worker.get_timestamp_elapsed(start) == '[1 02:03:04]'
-    assert worker.get_timestamp_elapsed(None) == '[0 00:00:00]'
+    assert worker.get_timestamp_elapsed(start) == '[1 02:03:04.000] '
+    assert worker.get_timestamp_elapsed(None) == '[0 00:00:00.000] '
 
 
 def test_exec_arguments(run, tmp_path):

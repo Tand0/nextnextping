@@ -4,7 +4,7 @@ for i 1 10
   assert 1 i
 next
 
-assert i == 11 "for loop ++" i
+assert i == 10 "for loop ++" i
 
 
 ; 5回繰り返す。
@@ -12,7 +12,7 @@ for i 5 1
   assert 1 i
 next
 
-assert i == 0 "for loop --" i
+assert i == 1 "for loop --" i
 
 result = 1
 

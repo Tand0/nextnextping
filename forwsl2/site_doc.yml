@@ -29,6 +29,13 @@
         - src: ../docs/command.md
           dest: collections/ansible_collections/tand0/ttl/docs/command.md
 
+    - name: "create from command md files to md files"
+      tand0.makedoc.makedoc:
+        src: "{{ item }}"
+        dest: "collections/ansible_collections/tand0/ttl/docs/{{ item | basename }}"
+      with_fileglob:
+        - ../docs/command_*.md
+
     - name: "create from folder to html folder"
       tand0.makedoc.makedoc:
         src: "{{ item.src }}"

@@ -41,9 +41,9 @@ logclose
 fileopen handle filename 0
 fileread handle 1024 strvar
 assert 1 strvar  ; 書き込んだものを表示
-strscan strvar "]p1"
+strscan strvar "] p1"
 assert 0 < result "timestamp test" result
-strscan strvar "]p2"
+strscan strvar "] p2"
 assert 0 < result "timestamp test" result
 fileclose handle
 
@@ -59,9 +59,9 @@ logclose
 fileopen handle filename 0
 fileread handle 1024 strvar
 assert 1 strvar  ; 書き込んだものを表示
-strscan strvar "]x1"
+strscan strvar "] x1"
 assert 0 < result "timestamp test" result
-strscan strvar "]x2"
+strscan strvar "] x2"
 assert 0 < result "timestamp test" result
 fileclose handle
 
@@ -78,9 +78,9 @@ logclose
 fileopen handle filename 0
 fileread handle 1024 strvar
 assert 1 strvar  ; 書き込んだものを表示
-strscan strvar "]y1"
+strscan strvar "] y1"
 assert 0 < result "timestamp test" result
-strscan strvar "]y2"
+strscan strvar "] y2"
 assert 0 < result "timestamp test" result
 fileclose handle
 
@@ -98,8 +98,8 @@ logclose
 fileopen handle filename 0
 fileread handle 1024 strvar
 assert 1 strvar  ; 書き込んだものを表示
-strscan strvar "]z1"
+strscan strvar "] z1"
 assert 0 < result "timestamp test" result
-strscan strvar "]z2"
+strscan strvar "] z2"
 assert 0 < result "timestamp test" result
 fileclose handle

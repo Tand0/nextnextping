@@ -302,8 +302,15 @@ return
 ; パスワード関連まとめ
 :call_pass_all
     key_ip_replace = key_ip
-    strreplace key_ip_replace 1 ':' '_' ; ipv6
-    strreplace key_ip_replace 1 #92'.' '_'  ; ipv4 正規表現なので単純に.を渡すと全部消える
+    ; strreplace は最初の1か所だけ置換するので、なくなるまで繰り返す
+    result = 1
+    while result <> 0
+        strreplace key_ip_replace 1 ':' '_' ; ipv6
+    endwhile
+    result = 1
+    while result <> 0
+        strreplace key_ip_replace 1 #92'.' '_'  ; ipv4 正規表現なので単純に.を渡すと全部消える
+    endwhile
     getdir key_data
     strconcat key_data #92
     strconcat key_data "pass_" ; パスワード保存用

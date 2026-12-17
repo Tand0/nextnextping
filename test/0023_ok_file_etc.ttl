@@ -92,11 +92,11 @@ folderdelete filename ;; 評価用にとりあえず消す
 foldersearch filename
 assert result == 0 filename 'ファイルは存在しない'
 foldercreate filename
-assert result != 0 filename 'ファイル作成が成功する'
+assert result == 0 filename 'ファイル作成が成功する'
 foldersearch filename
 assert result != 0 filename 'ファイルが存在する'
 folderdelete filename
-assert result != 0 filename 'ファイル削除が成功する'
+assert result == 0 filename 'ファイル削除が成功する'
 foldersearch filename
 assert result == 0 filename 'ファイルは存在しない'
 

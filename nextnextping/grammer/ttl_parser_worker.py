@@ -44,9 +44,17 @@ class MyFindfirst:
 
     def __init__(self, target):
         self.my_list = []
-        for f in os.listdir(os.getcwd()):
+        folder, pattern = os.path.split(target)
+        if pattern == '*.*':
+            pattern = '*'  # Windows では拡張子なしも対象になる
+        pattern = pattern.replace('[', '[[]')  # 使えるワイルドカードは * と ? だけ
+        try:
+            file_list = os.listdir(folder or os.getcwd())
+        except OSError:
+            return  # フォルダがない
+        for f in ['.', '..'] + sorted(file_list, key=str.upper):
             # print(f"MyFindfirst1 {target} {f}")
-            if fnmatch.fnmatch(f, target):
+            if fnmatch.fnmatch(f, pattern):
                 self.my_list.append(str(f))
 
     def close(self):
@@ -949,8 +957,9 @@ class TtlPaserWolker(ABC, SplitEscape):
         self.log_file_handle = None
         self.log_start = True
         self.log_timestamp_type = -1
-        self.log_login_time = time.time()
+        self.log_open_time = None
         self.log_connect_time = None
+        self.log_line_head = True
         # カレントフォルダを取得する
         self.current_dir = pathlib.Path.cwd()
         #
@@ -1912,9 +1921,7 @@ class TtlPaserWolker(ABC, SplitEscape):
         self.set_value(intvar, first)
         last = self.get_data_int(data_list[3])
         # print(f"for intvar={intvar} first={first} last={last}")
-        add = -1
-        if first < last:
-            add = 1
+        last_loop = (first == last)
         while True:
             #
             try:
@@ -1927,13 +1934,16 @@ class TtlPaserWolker(ABC, SplitEscape):
             if self.end_flag:
                 break
             #
-            self.set_value(intvar, self.get_value(intvar) + add)
-            if 0 < add:
-                if last < self.get_value(intvar):
-                    break
-            else:
-                if self.get_value(intvar) < last:
-                    break
+            # カウンタが last になった周で終わり、値は last のまま残す
+            if last_loop:
+                break
+            current = self.get_value(intvar)
+            if current < last:
+                current = current + 1
+            elif last < current:
+                current = current - 1
+            self.set_value(intvar, current)
+            last_loop = (current == last)
 
     def do_while_endwhile_context(self, data_list):
         while self.get_data_int(data_list[1]) != 0:
@@ -2378,6 +2388,7 @@ class TtlPaserWolker(ABC, SplitEscape):
                     flowctrl_dtr=self.flowctrl_dtr,
                     flowctrl_rts=self.flowctrl_rts)
                 self.set_value('result', 2)
+                self.log_connect_time = time.time()
             except Exception as e:
                 self.set_value('error', f"### l={line} {type(e).__name__} e={e}")
                 self.set_value('result', 0)
@@ -2391,6 +2402,7 @@ class TtlPaserWolker(ABC, SplitEscape):
                 else:
                     self.shell = MyTelnetT1(client)
                 self.set_value('result', 2)
+                self.log_connect_time = time.time()
             except Exception as e:
                 self.set_value('error', f"### l={line} {type(e).__name__} e={e}")
                 self.set_value('result', 0)
@@ -2441,6 +2453,7 @@ class TtlPaserWolker(ABC, SplitEscape):
             #
             # 接続成功
             self.set_value('result', 2)
+            self.log_connect_time = time.time()
 
     def do_dispstr(self, data_list):
         for data in data_list:
@@ -2515,7 +2528,8 @@ class TtlPaserWolker(ABC, SplitEscape):
         # 他も初期化する
         self.log_start = True
         self.log_timestamp_type = -1
-        self.log_connect_time = None
+        self.log_open_time = None
+        self.log_line_head = True
 
     def do_loginfo(self, name, line, p1):
         self.do_command_context(name, line, (p1))
@@ -2551,10 +2565,7 @@ class TtlPaserWolker(ABC, SplitEscape):
         self.log_timestamp_type = timestamp_type
         #
         self.log_file_handle = open(filename, option)
-        #
-        # タイムスタンプありなら最初に書き込む
-        if self.log_timestamp_type != -1:
-            self.log_file_handle.write(self.get_timestamp().encode('utf-8'))
+        self.log_open_time = time.time()
 
     def do_logpause(self):
         self.log_start = False
@@ -2578,48 +2589,43 @@ class TtlPaserWolker(ABC, SplitEscape):
                 strvar = strvar.encode('utf-8')
             self.log_file_handle.write(strvar)
         else:
-            # タイムスタンプを付ける必要がある
-            while True:
-                if strvar == '':
-                    break
-                index = strvar.find("\n")
-                if index < 0:
-                    if isinstance(strvar, str):
-                        strvar = strvar.encode('utf-8')
-                    self.log_file_handle.write(strvar)
-                    break
-                target = strvar[: index + 1]
-                if isinstance(target, str):
-                    target = target.encode('utf-8')
-                self.log_file_handle.write(target)
-                self.log_file_handle.write(self.get_timestamp().encode('utf-8'))
-                strvar = strvar[index + 1:]
+            # 行の最初の文字を書くときにタイムスタンプを付ける
+            for line in re.findall(r'[^\n]*\n|[^\n]+', strvar):
+                if self.log_line_head:
+                    self.log_file_handle.write(self.get_timestamp().encode('utf-8'))
+                self.log_file_handle.write(line.encode('utf-8'))
+                self.log_line_head = line.endswith("\n")
 
     def get_timestamp(self) -> str:
         '''get timestamp from log_timestamp_type'''
         if self.log_timestamp_type == 0:
             # ローカルタイム
-            return '[' + datetime.now().strftime('%Y-%m-%d %H:%M:%S') + ']'
+            return self.get_timestamp_date(datetime.now())
         elif self.log_timestamp_type == 1:
             # UTC
-            return '[' + datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S') + ']'
+            return self.get_timestamp_date(datetime.now(timezone.utc))
         elif self.log_timestamp_type == 2:
             # 経過時間 (Logging)
-            return self.get_timestamp_elapsed(self.log_login_time)
+            return self.get_timestamp_elapsed(self.log_open_time)
         else:
             # 経過時間 (Connection)
             return self.get_timestamp_elapsed(self.log_connect_time)
 
+    def get_timestamp_date(self, date) -> str:
+        '''get Date Timestamp'''
+        return f"[{date.strftime('%Y-%m-%d %H:%M:%S')}.{date.microsecond // 1000:03}] "
+
     def get_timestamp_elapsed(self, start) -> str:
         '''get Elapsed Timestamp'''
-        total_seconds = 0
+        total_msec = 0
         if start is not None:
-            total_seconds = int(time.time() - start)
+            total_msec = round((time.time() - start) * 1000)
+        total_seconds, msec = divmod(total_msec, 1000)
         day = total_seconds // (60 * 60 * 24)
         hours = (total_seconds // (60 * 60)) % 24
         minutes = (total_seconds // 60) % 60
         seconds = total_seconds % 60
-        return f"[{day} {hours:02}:{minutes:02}:{seconds:02}]"
+        return f"[{day} {hours:02}:{minutes:02}:{seconds:02}.{msec:03}] "
 
     def do_recvln(self):
         '''recvln'''
@@ -2945,16 +2951,30 @@ class TtlPaserWolker(ABC, SplitEscape):
         self.set_value(p1, p1_val)
 
     def do_strreplace(self, strvar, index, regex, newstr):
+        '''strreplace 最初に一致した1か所だけを置換する'''
         strvar_val = self.get_data(strvar)
+        if index < 1 or len(strvar_val) < index:
+            self.set_value('result', 0)
+            return
         index = index - 1  # 1オリジン
         strvar_pre = strvar_val[0:index]
         strvar_val = strvar_val[index:]
         try:
-            strvar_val = strvar_pre + re.sub(regex, newstr, strvar_val)
-            self.set_value(strvar, strvar_val)
-            self.set_value('result', 1)
+            match = re.search(regex, strvar_val)
         except (re.error, TypeError, ValueError):
+            self.set_value('result', -1)  # 正規表現の誤り
+            return
+        if match is None:
             self.set_value('result', 0)
+            return
+        self.set_value('matchstr', match.group(0))
+        groups = match.groups('')
+        for i in range(9):
+            self.set_value('groupmatchstr' + str(i + 1), groups[i] if i < len(groups) else '')
+        # newstr は \1 なども変換せず、そのままの文字として入れる
+        strvar_val = strvar_val[:match.start()] + newstr + strvar_val[match.end():]
+        self.set_value(strvar, strvar_pre + strvar_val)
+        self.set_value('result', 1)
 
     def do_strscan(self, p1, p2):
         index = p1.find(p2)
@@ -3154,23 +3174,18 @@ class TtlPaserWolker(ABC, SplitEscape):
     def do_filestat(self, filename, size, mtime, drive):
         try:
             filename = self.normpath(filename)
-            size_val = os.path.getsize(filename)
-            self.set_value(size, size_val)
-            if mtime is not None:
-                timestamp = os.path.getmtime(filename)
-                dt = datetime.fromtimestamp(timestamp)
-                self.set_value(mtime, dt)
-            if drive is not None:
-                drive_val, xx = os.path.splitdrive(filename)
-                self.set_value(drive, drive_val)
-            self.set_value('result', 0)
-        except FileNotFoundError:
-            self.set_value(size, 0)
-            if mtime is not None:
-                self.set_value(mtime, '')
-            if drive is not None:
-                self.set_value(drive, '')
-            self.set_value('result', -1)
+            stat = os.stat(filename)
+        except OSError:
+            self.set_value('result', -1)  # 変数は書き換えない
+            return
+        self.set_value(size, stat.st_size)
+        if mtime is not None:
+            dt = datetime.fromtimestamp(stat.st_mtime)
+            self.set_value(mtime, dt.strftime('%Y-%m-%d %H:%M:%S'))
+        if drive is not None:
+            drive_val, xx = os.path.splitdrive(os.path.abspath(filename))
+            self.set_value(drive, drive_val.rstrip(':'))
+        self.set_value('result', 0)
 
     def do_filetruncate(self, filename: str, size: int):
         size_val = 0
@@ -3179,8 +3194,6 @@ class TtlPaserWolker(ABC, SplitEscape):
             size_val = os.path.getsize(filename)
         except FileNotFoundError:
             size_val = 0  # ファイルがないので新規作成する
-        if size_val == size:
-            return
         try:
             if size < size_val:
                 # 切り詰めが必要
@@ -3191,6 +3204,7 @@ class TtlPaserWolker(ABC, SplitEscape):
                 # ゼロバイト加算
                 with open(filename, 'ab') as f:
                     f.write(bytes(size - size_val))
+            self.set_value('result', 0)
         except OSError:
             self.set_value('result', -1)
 
@@ -3222,7 +3236,7 @@ class TtlPaserWolker(ABC, SplitEscape):
         if file_handle in self.file_handle_list:
             self.do_fileclose(file_handle)
         self.file_handle_list[file_handle] = {}
-        self.file_handle_list[file_handle]['file_handle'] = MyFindfirst(file_name)
+        self.file_handle_list[file_handle]['file_handle'] = MyFindfirst(self.normpath(file_name))
         self.file_handle_list[file_handle]['filename'] = file_name
         self.file_handle_list[file_handle]['append_flag'] = False
         self.file_handle_list[file_handle]['readonly_flag'] = True
@@ -3240,20 +3254,20 @@ class TtlPaserWolker(ABC, SplitEscape):
         try:
             folder_name = self.normpath(folder_name)
             os.mkdir(folder_name)
-            self.set_value('result', 1)
-        except OSError:
             self.set_value('result', 0)
+        except OSError:
+            self.set_value('result', 2)
 
     def do_folderdelete(self, folder_path):
         folder_path = self.normpath(folder_path)
         if not os.path.isdir(folder_path):
-            self.set_value('result', 0)
+            self.set_value('result', 2)
             return
         try:
             os.rmdir(folder_path)
-            self.set_value('result', 1)
-        except OSError:
             self.set_value('result', 0)
+        except OSError:
+            self.set_value('result', 2)
 
     def do_foldersearch(self, folder_path):
         folder_path = self.normpath(folder_path)
